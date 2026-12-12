@@ -1,14 +1,14 @@
 from fastapi import FastAPI, File, UploadFile, HTTPException
 from fastapi.responses import JSONResponse, FileResponse
 from fastapi.middleware.cors import CORSMiddleware
-import os, uuid, zipfile, threading, json
+import os, uuid, zipfile, threading, json, subprocess, shutil
 import telebot
 from telebot.types import ReplyKeyboardMarkup, KeyboardButton, WebAppInfo
+from capstone import Cs, CS_ARCH_X86, CS_MODE_64
 
 # --- НАСТРОЙКИ БОТА ---
 BOT_TOKEN = "8973057272:AAF598Oq6FrKsLaKTPpZgNhDidboCCqyIvQ" 
-# Ссылка на сайт. Мы возьмем ее из настроек Render чуть позже.
-WEBAPP_URL = os.environ.get("WEBAPP_URL", "https://your-app.onrender.com") 
+WEBAPP_URL = os.environ.get("WEBAPP_URL", "https://xiro-decompiler.onrender.com") 
 
 bot = telebot.TeleBot(BOT_TOKEN)
 
@@ -28,26 +28,19 @@ def handle_web_app_data(message):
             zip_path = f"./temp_uploads/{file_id}_result.zip"
             if os.path.exists(zip_path):
                 with open(zip_path, 'rb') as f:
-                    bot.send_document(message.chat.id, f)
-                os.remove(zip_path)
+                    bot.send_document(message.chat.id, f, caption="Готово!")
+                os.remove(zip_path) # Удаляем после отправки
             else:
                 bot.send_message(message.chat.id, "Файл результата не найден на сервере.")
     except Exception as e:
         bot.send_message(message.chat.id, f"Ошибка: {e}")
 
-# Запуск бота в фоновом режиме, чтобы он не блокировал работу сайта
 def run_bot():
     bot.infinity_polling()
 
 # --- НАСТРОЙКИ САЙТА (FASTAPI) ---
 app = FastAPI()
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 TEMP_DIR = "./temp_uploads"
 os.makedirs(TEMP_DIR, exist_ok=True)
@@ -55,13 +48,13 @@ MAX_SIZE = 100 * 1024 * 1024
 
 @app.on_event("startup")
 def startup_event():
-    # Запускаем бота при старте сервера
     threading.Thread(target=run_bot, daemon=True).start()
 
 @app.get("/")
 def read_index():
     return FileResponse("index.html")
 
+# --- ЛОГИКА ДЕКОМПИЛЯЦИИ ---
 @app.post("/upload")
 async def upload_file(file: UploadFile = File(...)):
     ext = os.path.splitext(file.filename)[1].lower()
@@ -70,7 +63,9 @@ async def upload_file(file: UploadFile = File(...)):
 
     file_id = str(uuid.uuid4())
     file_path = os.path.join(TEMP_DIR, f"{file_id}{ext}")
+    zip_path = os.path.join(TEMP_DIR, f"{file_id}_result.zip")
     
+    # Сохраняем файл кусками, чтобы не забить память
     size = 0
     with open(file_path, "wb") as buffer:
         while chunk := await file.read(1024 * 1024):
@@ -81,12 +76,65 @@ async def upload_file(file: UploadFile = File(...)):
             buffer.write(chunk)
 
     try:
-        result_zip_path = os.path.join(TEMP_DIR, f"{file_id}_result.zip")
-        with zipfile.ZipFile(result_zip_path, 'w') as zf:
-            # В реальности здесь будет ваш amx2pwn, а пока заглушка
-            zf.write(file_path, arcname="result.txt") 
+        if ext == '.amx':
+            # ДЕКОМПИЛЯЦИЯ AMX
+            try:
+                # Запускаем amx2pwn (он установлен через Docker)
+                res = subprocess.run(["python", "-m", "amx2pwn", file_path, "--utf8"], capture_output=True, text=True, timeout=120)
+                
+                pwn_file = file_path.replace('.amx', '.pwn')
+                if not os.path.exists(pwn_file):
+                    raise Exception(f"amx2pwn не смог создать файл. Ошибка: {res.stderr}")
+                
+                # Пакуем .pwn в ZIP
+                with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as zf:
+                    zf.write(pwn_file, arcname="decompiled.pwn")
+                    zf.writestr("README.txt", "Исходный код Pawn (UTF-8).\nСгенерировано amx2pwn.")
+                
+                # Удаляем временный .pwn
+                os.remove(pwn_file)
+            except Exception as e:
+                raise HTTPException(status_code=500, detail=str(e))
+
+        elif ext == '.so':
+            # АНАЛИЗ SO
+            with open(file_path, "rb") as f:
+                raw_data = f.read()
             
+            # 1. Извлекаем строки (простым методом)
+            strings_text = []
+            buf = bytearray()
+            for b in raw_data:
+                if 32 <= b < 127 or b in (9, 10, 13):
+                    buf.append(b)
+                else:
+                    if len(buf) >= 4:
+                        strings_text.append(buf.decode('latin-1'))
+                    buf.clear()
+            strings_content = "\n".join(strings_text[:50000]) # Ограничим 50к строк, чтобы не делать файл гигантским
+
+            # 2. Дизассемблируем первые 2 МБ кода (чтобы сервер не упал по памяти)
+            disasm_text = []
+            try:
+                md = Cs(CS_ARCH_X86, CS_MODE_64)
+                # Берем только начало файла
+                for insn in md.disasm(raw_data[:2*1024*1024], 0x1000):
+                    disasm_text.append(f"0x{insn.address:x}:\t{insn.mnemonic}\t{insn.op_str}")
+            except Exception as e:
+                disasm_text.append(f"Ошибка дизассемблера: {e}")
+            disasm_content = "\n".join(disasm_text)
+
+            # Пакуем текстовые файлы в ZIP
+            with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as zf:
+                zf.writestr("strings.txt", strings_content.encode('utf-8'))
+                zf.writestr("disassembly.asm", disasm_content.encode('utf-8'))
+                zf.writestr("README.txt", "Результат анализа .so\nstrings.txt - читаемый текст\nassembly.asm - ассемблерный код")
+
         return JSONResponse(content={"success": True, "file_id": file_id})
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
     finally:
+        # Удаляем исходный загруженный файл
         if os.path.exists(file_path):
             os.remove(file_path)
