@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Xiro Decompiler</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        body { font-family: sans-serif; background-color: var(--tg-theme-bg-color, #ffffff); color: var(--tg-theme-text-color, #000000); margin: 0; padding: 15px; }
+        .tabs { display: flex; margin-bottom: 20px; border-bottom: 1px solid #ccc; }
+        .tab { flex: 1; padding: 10px; text-align: center; cursor: pointer; font-weight: bold; color: #888; }
+        .tab.active { color: #2481cc; border-bottom: 2px solid #2481cc; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        .upload-area { border: 2px dashed #ccc; padding: 20px; text-align: center; border-radius: 10px; margin-bottom: 20px; }
+        input[type="file"] { display: none; }
+        button { background-color: #2481cc; color: white; border: none; padding: 12px; border-radius: 8px; font-size: 16px; width: 100%; cursor: pointer; }
+        button:disabled { opacity: 0.5; }
+        #status { margin-top: 15px; text-align: center; font-size: 14px; }
+    </style>
+</head>
+<body>
+    <div class="tabs">
+        <div class="tab active" onclick="switchTab('decompile')">Декомпиляция</div>
+        <div class="tab" onclick="switchTab('about')">О боте</div>
+    </div>
+    <div id="tab-decompile" class="tab-content active">
+        <h3>Загрузите файл (.amx или .so)</h3>
+        <p style="font-size: 12px; color: #666;">Максимум: 100 МБ</p>
+        <div class="upload-area" onclick="document.getElementById('fileInput').click()">
+            <div style="font-size: 30px;">📂</div>
+            <div id="fileName">Выбрать файл</div>
+        </div>
+        <input type="file" id="fileInput" accept=".amx,.so" onchange="fileSelected()">
+        <button id="uploadBtn" onclick="uploadFile()" disabled>Обработать</button>
+        <div id="status"></div>
+    </div>
+    <div id="tab-about" class="tab-content">
+        <h3>О боте</h3>
+        <p>Бот для декомпиляции AMX и анализа SO файлов.</p>
+    </div>
+    <script>
+        const tg = window.Telegram.WebApp;
+        tg.expand(); tg.ready();
+        let selectedFile = null;
+
+        function switchTab(tabName) {
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+            event.target.classList.add('active');
+            document.getElementById('tab-' + tabName).classList.add('active');
+        }
+
+        function fileSelected() {
+            selectedFile = document.getElementById('fileInput').files[0];
+            if (selectedFile) {
+                document.getElementById('fileName').innerText = selectedFile.name + ' (' + (selectedFile.size / (1024*1024)).toFixed(2) + ' МБ)';
+                document.getElementById('uploadBtn').disabled = false;
+            }
+        }
+
+        async function uploadFile() {
+            if (!selectedFile) return;
+            const btn = document.getElementById('uploadBtn');
+            const status = document.getElementById('status');
+            btn.disabled = true;
+            status.innerText = "Загрузка на сервер (подождите)...";
+
+            const formData = new FormData();
+            formData.append('file', selectedFile);
+
+            try {
+                //
+                const response = await fetch('/upload', { method: 'POST', body: formData });
+                if (!response.ok) throw new Error('Ошибка сервера');
+                const result = await response.json();
+                
+                status.innerText = "Готово! Отправляю в чат...";
+                tg.sendData(JSON.stringify({ action: 'done', file_id: result.file_id }));
+                tg.close();
+            } catch (error) {
+                status.innerText = "❌ Ошибка: " + error.message;
+                btn.disabled = false;
+            }
+        }
+    </script>
+</body>
+      </html>
