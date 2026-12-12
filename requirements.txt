@@ -4,4 +4,4 @@ python-multipart
 pyTelegramBotAPI
 capstone
 sillystrings
-amx2pwn
+git+https://github.com/janvrska/amx2pwn.git
