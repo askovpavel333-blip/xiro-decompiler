@@ -7,7 +7,7 @@ from telebot.types import ReplyKeyboardMarkup, KeyboardButton, WebAppInfo
 from capstone import Cs, CS_ARCH_X86, CS_MODE_64
 
 # --- НАСТРОЙКИ БОТА ---
-BOT_TOKEN = "8973057272:AAF598Oq6FrKsLaKTPpZgNhDidboCCqyIvQ" 
+BOT_TOKEN = "8973057272:AAFrtVaf3sOpatMwFyAKsVNgDd4WcGs1uWM" 
 WEBAPP_URL = os.environ.get("WEBAPP_URL", "https://xiro-decompiler.onrender.com") 
 
 bot = telebot.TeleBot(BOT_TOKEN)
