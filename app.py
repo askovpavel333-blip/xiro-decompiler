@@ -187,7 +187,7 @@ def callback_handler(call):
         except: pass
         return
     
-    elif call.data == "pay_stars":
+        elif call.data == "pay_stars":
         base_price = 200
         disc = u.get('discount', 0)
         final_price = int(base_price * (1 - disc / 100))
@@ -198,7 +198,7 @@ def callback_handler(call):
     elif call.data == "pay_card":
         base_price = 200
         disc = u.get('discount', 0)
-      final_price = int(base_price * (1 - disc / 100))
+        final_price = int(base_price * (1 - disc / 100))
         text = f"💸 <b>К оплате: {final_price} RUB</b> <i>(Скидка {disc}%)</i>\n\n💳 <code>+79519282286</code> (Сбер)\n\n📸 <i>Отправьте сюда фотографию чека.</i>" if disc > 0 else f"💸 <b>К оплате: {base_price} RUB</b>\n\n💳 <code>+79519282286</code> (Сбер)\n\n📸 <i>Отправьте сюда фотографию чека.</i>"
         send_with_banner(cid, text)
         u['state'] = "waiting_receipt"
