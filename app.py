@@ -162,9 +162,9 @@ async def check_mysql(data: MySQLCheck):
         return {"success": False, "error": str(e)}
 
 @app.post("/api/build")
-async def api_build(data: BuildRequest, background_tasks: BackgroundTasks):
+async def api_build(data: BuildRequest):
     # Мгновенно возвращаем ответ, чтобы на сайте пошла полоска загрузки
-    background_tasks.add_task(process_build_request, data)
+    threading.Thread(target=process_build_request, args=(data,), daemon=True).start()
     return {"success": True}
 
 def process_build_request(data: BuildRequest):
