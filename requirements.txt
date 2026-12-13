@@ -1,7 +1,6 @@
+pyTelegramBotAPI
+requests
 fastapi
 uvicorn
 python-multipart
-pyTelegramBotAPI
 capstone
-sillystrings
-git+https://github.com/janvrska/amx2pwn.git
