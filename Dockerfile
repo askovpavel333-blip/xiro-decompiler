@@ -1,9 +1,16 @@
 FROM python:3.12-slim
 
+# Устанавливаем системные зависимости и утилиты для скачивания NDK
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    git build-essential wget unzip cmake make \
+    git \
+    build-essential \
+    wget \
+    unzip \
+    cmake \
+    make \
     && rm -rf /var/lib/apt/lists/*
 
+# Скачиваем и распаковываем Android NDK (версия r25c)
 ENV ANDROID_NDK_HOME=/opt/android-ndk
 ENV PATH=$PATH:/opt/android-ndk
 RUN wget -q https://dl.google.com/android/repository/android-ndk-r25c-linux.zip -O /tmp/ndk.zip \
