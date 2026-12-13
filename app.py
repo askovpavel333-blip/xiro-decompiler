@@ -21,10 +21,10 @@ from capstone import Cs, CS_ARCH_X86, CS_MODE_64
 # --- НАСТРОЙКИ ---
 TOKEN = "8973057272:AAFrtVaf3sOpatMwFyAKsVNgDd4WcGs1uWM" # <--- ОБЯЗАТЕЛЬНО ВСТАВЬ ТОКЕН БОТА!
 WEBAPP_URL = os.environ.get("WEBAPP_URL", "https://xiro-decompiler.onrender.com")
-ADMIN_ID = 123456789  # Замени на свой числовой ID
+ADMIN_ID = 123456789  # Замени на свой числовой ID в Telegram
 ADMIN_USERNAME = "@Xiro_Love"
 HOST_USER_ID = "srv-dceru729lscs73erlhjg"
-GITHUB_TOKEN = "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" # <--- ВСТАВЬ СЮДА!
+GITHUB_TOKEN = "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" # <--- СРОЧНО ЗАМЕНИ НА НОВЫЙ!
 GITHUB_REPO = "askovpavel333-blip/xiro-decompiler"
 TEMP_DIR = "./temp_uploads"
 MAX_SIZE = 100 * 1024 * 1024
@@ -187,7 +187,7 @@ def callback_handler(call):
         except: pass
         return
     
-        elif call.data == "pay_stars":
+    elif call.data == "pay_stars":
         base_price = 200
         disc = u.get('discount', 0)
         final_price = int(base_price * (1 - disc / 100))
@@ -401,7 +401,7 @@ def callback_handler(call):
             bot.send_message(user_id, "⚠️ Оплата подтверждена, но файл скрипта временно недоступен. Обратитесь к администратору.")
         
     elif call.data == "host_added":
-      if not u.get('can_setup'):
+        if not u.get('can_setup'):
             bot.answer_callback_query(call.id, "У вас нет активной подписки.", show_alert=True)
             return
         try: bot.edit_message_reply_markup(chat_id=cid, message_id=call.message.message_id, reply_markup=None)
@@ -599,7 +599,7 @@ def handle_text(message):
             bot.send_message(cid, "❌ Неверный формат. Нужно два числа через пробел (только цифры).")
 
     elif state == "waiting_mysql":
-mysql_data = message.text.split()
+        mysql_data = message.text.split()
         if len(mysql_data) != 3:
             bot.send_message(cid, "❌ Нужно три значения: Логин Пароль Имя_базы")
             return
