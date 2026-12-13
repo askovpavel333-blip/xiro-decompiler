@@ -6,128 +6,91 @@
     <title>Xiro Decompiler ❄️</title>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <style>
-        body { 
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; 
-            background-color: var(--tg-theme-bg-color, #1a1a1a); 
-            color: var(--tg-theme-text-color, #ffffff); 
-            margin: 0; 
-            padding: 15px; 
-            overflow-x: hidden;
-        }
-        /* Стили для снега */
-        #snow-canvas {
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            pointer-events: none; /* Снег не мешает нажимать кнопки */
-            z-index: 9999;
-        }
-
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background-color: var(--tg-theme-bg-color, #1a1a1a); color: var(--tg-theme-text-color, #ffffff); margin: 0; padding: 15px; overflow-x: hidden; }
+        #snow-canvas { position: fixed; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 9999; }
         .container { position: relative; z-index: 10; }
-
         .tabs { display: flex; margin-bottom: 20px; border-bottom: 1px solid var(--tg-theme-hint-color, #444); }
-        .tab { flex: 1; padding: 10px; text-align: center; cursor: pointer; font-weight: bold; color: var(--tg-theme-hint-color, #888); transition: 0.3s; }
+        .tab { flex: 1; padding: 10px; text-align: center; cursor: pointer; font-weight: bold; color: var(--tg-theme-hint-color, #888); transition: 0.3s; font-size: 14px; }
         .tab.active { color: #2ea6ff; border-bottom: 2px solid #2ea6ff; text-shadow: 0 0 8px rgba(46, 166, 255, 0.5); }
         .tab-content { display: none; animation: fadeIn 0.4s ease-in-out; }
         .tab-content.active { display: block; }
-        
         @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
-
-        .upload-area { 
-            border: 2px dashed #2ea6ff; 
-            background: rgba(46, 166, 255, 0.05);
-            padding: 30px 20px; 
-            text-align: center; 
-            border-radius: 12px; 
-            margin-bottom: 20px; 
-            cursor: pointer;
-            transition: all 0.3s;
-            box-shadow: 0 0 15px rgba(46, 166, 255, 0.1);
-        }
-        .upload-area:hover { background: rgba(46, 166, 255, 0.1); box-shadow: 0 0 20px rgba(46, 166, 255, 0.3); }
         
+        /* Стили формы */
+        .input-group { margin-bottom: 12px; }
+        .input-group label { display: block; font-size: 12px; color: #aaa; margin-bottom: 4px; }
+        input[type="text"], input[type="password"] { width: 100%; box-sizing: border-box; padding: 10px; border-radius: 8px; border: 1px solid #333; background: #222; color: white; font-size: 14px; }
+        
+        .upload-area { border: 2px dashed #2ea6ff; background: rgba(46, 166, 255, 0.05); padding: 30px 20px; text-align: center; border-radius: 12px; margin-bottom: 20px; cursor: pointer; transition: all 0.3s; box-shadow: 0 0 15px rgba(46, 166, 255, 0.1); }
+        .upload-area:hover { background: rgba(46, 166, 255, 0.1); box-shadow: 0 0 20px rgba(46, 166, 255, 0.3); }
         input[type="file"] { display: none; }
         
-        .btn { 
-            display: block; 
-            text-align: center; 
-            text-decoration: none; 
-            background: linear-gradient(135deg, #2481cc, #1a6bb0); 
-            color: white; 
-            border: none; 
-            padding: 14px; 
-            border-radius: 10px; 
-            font-size: 16px; 
-            font-weight: bold;
-            width: 100%; 
-            cursor: pointer; 
-            box-sizing: border-box;
-            transition: 0.3s;
-            box-shadow: 0 4px 15px rgba(36, 129, 204, 0.4);
-        }
+        .btn { display: block; text-align: center; text-decoration: none; background: linear-gradient(135deg, #2481cc, #1a6bb0); color: white; border: none; padding: 14px; border-radius: 10px; font-size: 16px; font-weight: bold; width: 100%; cursor: pointer; box-sizing: border-box; transition: 0.3s; box-shadow: 0 4px 15px rgba(36, 129, 204, 0.4); margin-top: 15px; }
         .btn:active { transform: scale(0.98); }
         .btn:disabled { opacity: 0.5; box-shadow: none; background: #555; cursor: not-allowed; }
-        
-        .btn-download { 
-            background: linear-gradient(135deg, #28a745, #1e7e34); 
-            margin-top: 15px; 
-            display: none; 
-            box-shadow: 0 4px 15px rgba(40, 167, 69, 0.4);
-            animation: pulse 2s infinite;
-        }
-
-        @keyframes pulse {
-            0% { box-shadow: 0 0 0 0 rgba(40, 167, 69, 0.7); }
-            70% { box-shadow: 0 0 0 10px rgba(40, 167, 69, 0); }
-            100% { box-shadow: 0 0 0 0 rgba(40, 167, 69, 0); }
-        }
-
-        #status { margin-top: 15px; text-align: center; font-size: 14px; color: #ccc; min-height: 20px; }
-        h3 { text-align: center; text-shadow: 0 0 10px rgba(255, 255, 255, 0.2); }
+        .btn-download { background: linear-gradient(135deg, #28a745, #1e7e34); display: none; box-shadow: 0 4px 15px rgba(40, 167, 69, 0.4); animation: pulse 2s infinite; }
+        @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(40, 167, 69, 0.7); } 70% { box-shadow: 0 0 0 10px rgba(40, 167, 69, 0); } 100% { box-shadow: 0 0 0 0 rgba(40, 167, 69, 0); } }
+        #status, #buildStatus { margin-top: 15px; text-align: center; font-size: 14px; color: #ccc; min-height: 20px; }
+        h3 { text-align: center; text-shadow: 0 0 10px rgba(255, 255, 255, 0.2); margin-top: 5px; }
     </style>
 </head>
 <body>
-    <!-- Канвас для снега -->
     <canvas id="snow-canvas"></canvas>
 
     <div class="container">
         <div class="tabs">
             <div class="tab active" onclick="switchTab('decompile', event)">Декомпиляция</div>
-            <div class="tab" onclick="switchTab('about', event)">О боте</div>
+            <div class="tab" onclick="switchTab('build', event)">Бесплатный проект</div>
         </div>
         
+        <!-- ВКЛАДКА ДЕКОМПИЛЯЦИИ -->
         <div id="tab-decompile" class="tab-content active">
             <h3>🎄 Загрузите файл 🎄</h3>
             <p style="font-size: 12px; color: #888; text-align: center;">(.amx или .so до 100 МБ)</p>
-            
             <div class="upload-area" onclick="document.getElementById('fileInput').click()">
                 <div style="font-size: 40px; margin-bottom: 10px;">📂</div>
                 <div id="fileName" style="font-weight: bold;">Выбрать файл</div>
             </div>
-            
             <input type="file" id="fileInput" accept=".amx,.so" onchange="fileSelected()">
-            
             <button id="uploadBtn" class="btn" onclick="uploadFile()" disabled>Обработать</button>
-            
-            <!-- Кнопка для скачивания -->
             <a id="downloadBtn" class="btn btn-download" href="#" target="_blank">⬇️ Скачать архив</a>
-            
             <div id="status"></div>
         </div>
         
-        <div id="tab-about" class="tab-content">
-            <h3>О Xiro Decompiler</h3>
-            <p style="text-align: center; line-height: 1.5;">Инструмент для анализа и декомпиляции файлов <b>.amx</b> и <b>.so</b>.<br><br>С наступающим Новым Годом! 🎅</p>
+        <!-- ВКЛАДКА БЕСПЛАТНОГО ПРОЕКТА -->
+        <div id="tab-build" class="tab-content">
+            <h3>🛠 Сборка лаунчера</h3>
+            <p style="font-size: 12px; color: #888; text-align: center;">Версия лаунчера: 16.92</p>
+            
+            <div class="input-group">
+                <label>Название сервера</label>
+                <input type="text" id="srv_name" placeholder="Например: Amazing RP">
+            </div>
+            <div class="input-group">
+                <label>IP сервера (с портом)</label>
+                <input type="text" id="srv_ip" placeholder="141.94.184.107:7777">
+            </div>
+            <div class="input-group">
+                <label>FTP IP</label>
+                <input type="text" id="ftp_ip" placeholder="IP хостинга">
+            </div>
+            <div class="input-group">
+                <label>FTP Логин и Пароль (через пробел)</label>
+                <input type="text" id="ftp_auth" placeholder="login pass">
+            </div>
+            <div class="input-group">
+                <label>MySQL (Логин Пароль База через пробел)</label>
+                <input type="text" id="db_auth" placeholder="user pass database">
+            </div>
+
+            <button id="buildBtn" class="btn" onclick="buildProject()">Собрать проект</button>
+            <div id="buildStatus"></div>
         </div>
     </div>
 
     <script>
-        // ====== ЛОГИКА САЙТА ======
         const tg = window.Telegram.WebApp;
-        tg.expand(); 
-        tg.ready();
+        tg.expand(); tg.ready();
         let selectedFile = null;
 
         function switchTab(tabName, event) {
@@ -137,10 +100,11 @@
             document.getElementById('tab-' + tabName).classList.add('active');
         }
 
+        // --- ДЕКОМПИЛЯЦИЯ ---
         function fileSelected() {
             selectedFile = document.getElementById('fileInput').files[0];
             if (selectedFile) {
-                document.getElementById('fileName').innerText = selectedFile.name + ' (' + (selectedFile.size / (1024*1024)).toFixed(2) + ' МБ)';
+                document.getElementById('fileName').innerText = selectedFile.name;
                 document.getElementById('uploadBtn').disabled = false;
                 document.getElementById('downloadBtn').style.display = 'none';
             }
@@ -151,10 +115,8 @@
             const btn = document.getElementById('uploadBtn');
             const status = document.getElementById('status');
             const downloadBtn = document.getElementById('downloadBtn');
-            
-            btn.disabled = true;
-            downloadBtn.style.display = 'none';
-            status.innerText = "⏳ Загрузка и обработка (до 1 минуты)...";
+            btn.disabled = true; downloadBtn.style.display = 'none';
+            status.innerText = "⏳ Обработка...";
 
             const formData = new FormData();
             formData.append('file', selectedFile);
@@ -163,83 +125,81 @@
                 const response = await fetch('/upload', { method: 'POST', body: formData });
                 if (!response.ok) throw new Error('Ошибка сервера');
                 const result = await response.json();
-                
-                status.innerText = "✅ Готово! Нажмите кнопку ниже.";
+                status.innerText = "✅ Готово!";
                 downloadBtn.href = '/download/' + result.file_id;
                 downloadBtn.style.display = 'block';
-                
             } catch (error) {
                 status.innerText = "❌ Ошибка: " + error.message;
                 btn.disabled = false;
             }
         }
 
-        // ====== ЛОГИКА СНЕГА ======
+        // --- СБОРКА ПРОЕКТА ---
+        async function buildProject() {
+            const btn = document.getElementById('buildBtn');
+            const status = document.getElementById('buildStatus');
+            
+            const data = {
+                srv_name: document.getElementById('srv_name').value.trim(),
+                srv_ip: document.getElementById('srv_ip').value.trim(),
+                ftp_ip: document.getElementById('ftp_ip').value.trim(),
+                ftp_auth: document.getElementById('ftp_auth').value.trim(),
+                db_auth: document.getElementById('db_auth').value.trim()
+            };
+
+            if (!data.srv_name || !data.srv_ip || !data.ftp_ip || !data.ftp_auth || !data.db_auth) {
+                status.innerText = "❌ Заполните все поля!";
+                return;
+            }
+
+            btn.disabled = true;
+            status.innerText = "⏳ Отправка данных на сервер...";
+
+            try {
+                const response = await fetch('/api/build', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ ...data, user_id: tg.initDataUnsafe.user.id })
+                });
+                
+                if (!response.ok) throw new Error('Ошибка сервера');
+                
+                status.innerText = "✅ Данные приняты! Бот пришлет отчет в чат.";
+                tg.close(); // Закрываем Mini App, чтобы юзер увидел чат
+            } catch (error) {
+                status.innerText = "❌ Ошибка: " + error.message;
+                btn.disabled = false;
+            }
+        }
+
+        // --- СНЕГ ---
         const canvas = document.getElementById('snow-canvas');
         const ctx = canvas.getContext('2d');
-
-        let width = window.innerWidth;
-        let height = window.innerHeight;
-        canvas.width = width;
-        canvas.height = height;
-
+        let width = window.innerWidth, height = window.innerHeight;
+        canvas.width = width; canvas.height = height;
         const snowflakes = [];
-        const maxSnowflakes = 70; // Количество снежинок
-
         class Snowflake {
             constructor() {
-                this.x = Math.random() * width;
-                this.y = Math.random() * height;
-                this.radius = Math.random() * 2 + 1; // Размер от 1 до 3
-                this.speed = Math.random() * 1 + 0.5; // Скорость падения
-                this.swing = Math.random() * 2 - 1; // Покачивание влево-вправо
-                this.opacity = Math.random() * 0.5 + 0.5; // Прозрачность
+                this.x = Math.random() * width; this.y = Math.random() * height;
+                this.radius = Math.random() * 2 + 1; this.speed = Math.random() * 1 + 0.5;
+                this.swing = Math.random() * 2 - 1; this.opacity = Math.random() * 0.5 + 0.5;
             }
-
             update() {
-                this.y += this.speed;
-                this.x += Math.sin(this.y / 30) * this.swing; // Плавное покачивание
-                
-                // Если снежинка упала за экран, возвращаем её наверх
-                if (this.y > height) {
-                    this.y = -10;
-                    this.x = Math.random() * width;
-                }
+                this.y += this.speed; this.x += Math.sin(this.y / 30) * this.swing;
+                if (this.y > height) { this.y = -10; this.x = Math.random() * width; }
             }
-
             draw() {
-                ctx.beginPath();
-                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
-                ctx.fillStyle = `rgba(255, 255, 255, ${this.opacity})`;
-                ctx.fill();
-                ctx.closePath();
+                ctx.beginPath(); ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(255, 255, 255, ${this.opacity})`; ctx.fill(); ctx.closePath();
             }
         }
-
-        // Создаем снежинки
-        for (let i = 0; i < maxSnowflakes; i++) {
-            snowflakes.push(new Snowflake());
-        }
-
-        // Анимация
+        for (let i = 0; i < 70; i++) snowflakes.push(new Snowflake());
         function animate() {
             ctx.clearRect(0, 0, width, height);
-            snowflakes.forEach(flake => {
-                flake.update();
-                flake.draw();
-            });
+            snowflakes.forEach(f => { f.update(); f.draw(); });
             requestAnimationFrame(animate);
         }
-
         animate();
-
-        // Адаптация под изменение размера экрана
-        window.addEventListener('resize', () => {
-            width = window.innerWidth;
-            height = window.innerHeight;
-            canvas.width = width;
-            canvas.height = height;
-        });
     </script>
 </body>
 </html>
