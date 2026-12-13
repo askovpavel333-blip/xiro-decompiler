@@ -10,7 +10,7 @@ import random
 import uuid
 import zipfile
 import subprocess
-from telebot.types import (InlineKeyboardMarkup, InlineKeyboardButton, LabeledPrice,
+from telebot.types import (InlineKeyboardMarkup, InlineKeyboardButton, 
                            ReplyKeyboardMarkup, KeyboardButton, WebAppInfo)
 from fastapi import FastAPI, File, UploadFile, HTTPException, BackgroundTasks
 from fastapi.responses import JSONResponse, FileResponse
@@ -24,7 +24,7 @@ WEBAPP_URL = os.environ.get("WEBAPP_URL", "https://xiro-decompiler.onrender.com"
 ADMIN_ID = 123456789 
 ADMIN_USERNAME = "@Xiro_Love"
 HOST_USER_ID = "srv-dceru729lscs73erlhjg"
-GITHUB_TOKEN = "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" 
+GITHUB_TOKEN = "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"
 GITHUB_REPO = "askovpavel333-blip/xiro-decompiler"
 TEMP_DIR = "./temp_uploads"
 MAX_SIZE = 100 * 1024 * 1024
@@ -38,11 +38,19 @@ os.makedirs(TEMP_DIR, exist_ok=True)
 # --- МОДЕЛЬ ДЛЯ MINI APP ---
 class BuildRequest(BaseModel):
     user_id: int
+    ftp_ip: str
+    ftp_login: str
+    ftp_pass: str
+    db_host: str
+    db_login: str
+    db_pass: str
+    db_name: str
     srv_name: str
     srv_ip: str
-    ftp_ip: str
-    ftp_auth: str
-    db_auth: str
+    theme: str
+    bonus_money: str
+    bonus_donate: str
+    bonus_level: str
 
 # --- БАЗА ДАННЫХ БОТА ---
 user_data = {}
@@ -82,7 +90,7 @@ def send_with_banner(chat_id, text, markup=None):
         if markup: bot.send_message(chat_id, text, reply_markup=markup, parse_mode='HTML')
         else: bot.send_message(chat_id, text, parse_mode='HTML')
 
-# --- КЛАВИАТУРЫ ---
+# --- КЛАВИАТУРЫ БОТА ---
 def get_main_keyboard():
     markup = ReplyKeyboardMarkup(resize_keyboard=True)
     markup.add(KeyboardButton("🚀 Открыть Декомпилятор", web_app=WebAppInfo(url=WEBAPP_URL)))
@@ -108,13 +116,12 @@ def start(message):
     get_user(cid)['username'] = message.from_user.username
     text = (
         "⚡️ <b>XIRO DECOMPILER</b> ⚡️\n\n"
-        "🚀 <i>Мы соберем, настроим и запустим Ваш проект за пару минут в автоматическом режиме. А также декомпилируем ваши файлы!</i>\n\n"
-        "👇 <b>Выберите действие ниже или нажмите кнопку внизу для запуска Mini App:</b>"
+        "🚀 <i>Соберите свой бесплатный проект прямо в Mini App или декомпилируйте файлы.</i>\n\n"
+        "👇 <b>Выберите действие ниже:</b>"
     )
     send_with_banner(cid, text, get_main_inline())
-    bot.send_message(cid, "Мини-приложение доступно по кнопке внизу 👇", reply_markup=get_main_keyboard())
+    bot.send_message(cid, "Управление доступно по кнопкам внизу 👇", reply_markup=get_main_keyboard())
 
-# Обработчики текста с нижней клавиатуры (дублируют Inline)
 @bot.message_handler(func=lambda msg: msg.text in ["🛠 Создать проект", "🛒 Магазин", "⚙️ Pawn Компилятор", "👤 Профиль", "🎰 Слоты", "🪙 Монетка", "🎟 Промо", "ℹ️ Помощь", "👨‍💻 Админ"])
 def handle_reply_buttons(message):
     text = message.text
@@ -132,59 +139,65 @@ def handle_reply_buttons(message):
 def callback_handler_dummy(cid, action):
     u = get_user(cid)
     if action == "menu_create_project":
-        sm = InlineKeyboardMarkup().add(InlineKeyboardButton("⭐️ Купить за звезды", callback_data="pay_stars"), InlineKeyboardButton("💳 Оплатить картой", callback_data="pay_card"))
-        bot.send_message(cid, "🛠 <b>Создание нового проекта</b>\n\nВыберите способ оплаты:", reply_markup=sm, parse_mode="HTML")
+        markup = InlineKeyboardMarkup()
+        markup.add(InlineKeyboardButton("🚀 Открыть Бесплатный Проект", web_app=WebAppInfo(url=f"{WEBAPP_URL}?tab=build")))
+        bot.send_message(cid, "🛠 <b>Создание нового проекта</b>\n\nВсе проекты теперь <b>БЕСПЛАТНЫ</b>!\nНажмите кнопку ниже, чтобы заполнить данные в Mini App и собрать АПК.", reply_markup=markup, parse_mode="HTML")
+    
     elif action == "systems_store":
-        sm = InlineKeyboardMarkup().add(InlineKeyboardButton("💎 VIP — 100₽", callback_data="buy_sys_vip")).add(InlineKeyboardButton("🚘 Гаражи — 150₽", callback_data="buy_sys_garage"))
-        bot.send_message(cid, "🛒 <b>Магазин</b>\nВыбирай:", reply_markup=sm, parse_mode="HTML")
+        markup = InlineKeyboardMarkup()
+        markup.add(InlineKeyboardButton("💎 Система VIP (Бесплатно)", callback_data="get_free_vip"))
+        markup.add(InlineKeyboardButton("🚘 Система Гаражей (Бесплатно)", callback_data="get_free_garage"))
+        markup.add(InlineKeyboardButton("🔙 Назад", callback_data="back_to_main"))
+        bot.send_message(cid, "🛒 <b>Магазин скриптов</b>\n\nВсе товары теперь <b>БЕСПЛАТНЫ</b>! Выбирайте любой:", reply_markup=markup, parse_mode="HTML")
+        
     elif action == "pawn_compiler":
-        sm = InlineKeyboardMarkup().add(InlineKeyboardButton("⭐️ За 25 звезд", callback_data="pay_pawn_stars"))
-        bot.send_message(cid, "⚙️ <b>Pawn Компилятор</b>\nСтоимость: 25 звезд.", reply_markup=sm, parse_mode="HTML")
+        bot.send_message(cid, "⚙️ <b>Pawn Компилятор</b>\n\nОтправьте мне файл <code>.pwn</code>, и я скомпилирую его.", parse_mode="HTML")
+        u['state'] = "waiting_pwn_file"
+        
     elif action == "profile":
-        status = "🟢 Готов" if u.get('can_setup') else "🔴 Ожидает оплаты"
-        bot.send_message(cid, f"👤 <b>Профиль</b>\nID: <code>{cid}</code>\nСтатус: {status}", parse_mode="HTML")
-    elif action == "roll_dice":
-        bot.send_dice(cid, emoji="🎰")
-    elif action == "coin_flip":
-        bot.send_message(cid, "🪙 Выпал Орел!")
-    elif action == "enter_promo":
-        bot.send_message(cid, "🎟 Введите промокод текстом:")
-        u['state'] = "waiting_promo"
-    elif action == "help_menu":
-        bot.send_message(cid, "Для сборки проекта используйте Mini App (кнопка внизу).")
+        bot.send_message(cid, f"👤 <b>Профиль</b>\nID: <code>{cid}</code>\nСтатус: 🟢 Активен\nЛимит файлов: 100 МБ", parse_mode="HTML")
+        
+    elif action == "roll_dice": bot.send_dice(cid, emoji="🎰")
+    elif action == "coin_flip": bot.send_message(cid, "🪙 Выпал Орел!")
+    elif action == "enter_promo": bot.send_message(cid, "🎟 Введите промокод текстом:"); u['state'] = "waiting_promo"
+    elif action == "help_menu": bot.send_message(cid, "Для сборки проекта используйте кнопку «🚀 Открыть Бесплатный Проект».")
+
+@bot.callback_query_handler(func=lambda call: True)
+def callback_inline(call):
+    cid = call.message.chat.id
+    if call.data == "back_to_main":
+        bot.delete_message(cid, call.message.message_id)
+        start(call.message)
+    elif call.data.startswith("get_free_"):
+        bot.answer_callback_query(call.id, "✅ Скрипт успешно выдан! (Заглушка)", show_alert=True)
 
 # --- FASTAPI (API для Mini App) ---
 
 @app.post("/api/build")
 async def api_build(data: BuildRequest, background_tasks: BackgroundTasks):
-    # Запускаем тяжелый процесс в фоне, чтобы Mini App не зависал
     background_tasks.add_task(process_build_request, data)
-    return {"success": True, "message": "Сборка запущена"}
+    return {"success": True}
 
 def process_build_request(data: BuildRequest):
     cid = data.user_id
     try:
-        ftp_ip = data.ftp_ip
-        ftp_user, ftp_pass = data.ftp_auth.split()
-        db_user, db_pass, db_name = data.db_auth.split()
-        
-        bot.send_message(cid, f"⚙️ <b>Начинаю заливку мода на FTP...</b>\nСервер: {data.srv_name}", parse_mode="HTML")
+        bot.send_message(cid, f"⚙️ <b>Подключение к FTP...</b>\nСервер: {data.srv_name}", parse_mode="HTML")
         
         ftp = ftplib.FTP()
-        ftp.connect(ftp_ip, timeout=120)
-        ftp.login(ftp_user, ftp_pass)
+        ftp.connect(data.ftp_ip, timeout=120)
+        ftp.login(data.ftp_login, data.ftp_pass)
         ftp.set_pasv(True)
         
-        # Загрузка server.cfg
         if ":" in data.srv_ip:
             ip_parts = data.srv_ip.split(":")
             srv_ip_clean, srv_port = ip_parts[0], ip_parts[1]
         else:
             srv_ip_clean, srv_port = data.srv_ip, "7777"
 
+        # Генерация server.cfg
         cfg_content = (
-            f"echo Executing Server Config...\nlanmode 0\nquery 1\nrcon_password bybapassword123\nmaxplayers 50\nbind {srv_ip_clean}\nport {srv_port}\nhostname {data.srv_name}\ngamemode0 Tomaris 1\nplugins mysql streamer sscanf\nmysql_host {srv_ip_clean}\nmysql_user {db_user}\nmysql_pass {db_pass}\nmysql_db {db_name}\n"
-        )
+            f"echo Executing Server Config...\nlanmode 0\nquery 1\nrcon_password bybapassword123\nmaxplayers 50\nbind {srv_ip_clean}\nport {srv_port}\nhostname {data.srv_name}\ngamemode0 Tomaris 1\nplugins mysql streamer sscanf\nmysql_host {data.db_host}\nmysql_user {data.db_login}\nmysql_pass {data.db_pass}\nmysql_db {data.db_name}\n"
+)
         cfg_io = io.BytesIO(cfg_content.encode('utf-8'))
         ftp.storbinary('STOR server.cfg', cfg_io)
         
@@ -197,26 +210,27 @@ def process_build_request(data: BuildRequest):
                     with open(local_path, 'rb') as f: ftp.storbinary(f'STOR {item}', f)
                     
         # База
-        try:
-            ftp.cwd('scriptfiles')
+        try: ftp.cwd('scriptfiles')
         except:
             ftp.mkd('scriptfiles')
             ftp.cwd('scriptfiles')
-        ini_content = f"host = {srv_ip_clean}\nusername = {db_user}\npassword = {db_pass}\ndatabase = {db_name}\n"
+        ini_content = f"host = {data.db_host}\nusername = {data.db_login}\npassword = {data.db_pass}\ndatabase = {data.db_name}\n"
         ini_io = io.BytesIO(ini_content.encode('utf-8'))
         ftp.storbinary('STOR bymisters_mysql_settings.ini', ini_io)
         ftp.cwd('..')
         ftp.quit()
         
+        bot.send_message(cid, "✅ <b>Мод успешно залит на FTP!</b>\n⏳ Запускаю сборку лаунчера через GitHub Actions...", parse_mode="HTML")
+        
         # GitHub Actions
         gh_headers = {"Authorization": f"Bearer {GITHUB_TOKEN}", "Accept": "application/vnd.github.v3+json"}
-        gist_data = {"description": f"Config for {data.srv_name}", "public": True, "files": {"settings.json": {"content": json.dumps({"ip": srv_ip_clean, "port": int(srv_port)})}}}
+        gist_data = {"description": f"Config for {data.srv_name}", "public": True, "files": {"settings.json": {"content": json.dumps({"ip": srv_ip_clean, "port": int(srv_port), "theme": data.theme, "money": data.bonus_money, "donate": data.bonus_donate, "level": data.bonus_level})}}}
         
         gist_resp = requests.post("https://api.github.com/gists", headers=gh_headers, json=gist_data)
         if gist_resp.status_code != 201: raise Exception(f"Ошибка GitHub Gist: {gist_resp.text}")
         gist_url = gist_resp.json()['files']['settings.json']['raw_url']
         
-        # Отправляем версию 16.92 и данные в Action
+        # Отправляем запрос в GitHub Actions (версия 16.92)
         gh_data = {
             "ref": "main", 
             "inputs": {
@@ -231,14 +245,14 @@ def process_build_request(data: BuildRequest):
         
         if gh_resp.status_code == 204:
             markup = InlineKeyboardMarkup().add(InlineKeyboardButton("📄 JSON конфиг", url=gist_url))
-            bot.send_message(cid, "✅ <b>Сборка лаунчера запущена!</b>\n\nGitHub Actions собирает APK версии 16.92. Ожидайте ссылку на скачивание в этом чате (займет 3-5 минут).", reply_markup=markup, parse_mode="HTML")
+            bot.send_message(cid, "🎉 <b>Сборка лаунчера запущена!</b>\n\nGitHub Actions собирает APK версии 16.92. Ожидайте ссылку на скачивание в этом чате (займет 3-5 минут).", reply_markup=markup, parse_mode="HTML")
         else:
             raise Exception(f"Ошибка GitHub Action: {gh_resp.text}")
 
     except Exception as e:
         bot.send_message(cid, f"❌ <b>Ошибка при сборке:</b>\n<code>{str(e)}</code>", parse_mode="HTML")
 
-
+# --- ФАЙЛОВЫЕ ОПЕРАЦИИ (Декомпилятор) ---
 @app.get("/")
 def read_index(): return FileResponse("index.html")
 
