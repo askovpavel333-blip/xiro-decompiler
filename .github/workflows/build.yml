@@ -57,7 +57,6 @@ jobs:
 
           ls -la "$SDK30/platforms/android-30" "$SDK30/build-tools/30.0.2"
 
-          # Копируем предустановленный NDK (берём самую старую из доступных версий для совместимости)
           if [ -d "$ANDROID_SDK_ROOT/ndk" ]; then
             mkdir -p "$SDK30/ndk"
             cp -r "$ANDROID_SDK_ROOT/ndk/"* "$SDK30/ndk/" 2>/dev/null || true
@@ -85,7 +84,6 @@ jobs:
           echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
           cd "$PROJECT_DIR"
 
-          # Сохраняем ndk.dir и sdk.dir
           cat > local.properties <<'PROPS'
           sdk.dir=/home/runner/android-sdk30
           ndk.dir=/home/runner/android-sdk30/ndk-bundle
@@ -132,7 +130,6 @@ jobs:
               with open(path, "w", encoding="utf-8") as f:
                   f.write(text)
 
-          # gradle.properties
           gradle_props = "gradle.properties"
           if os.path.exists(gradle_props):
               with open(gradle_props, "r", encoding="utf-8", errors="ignore") as f:
@@ -144,31 +141,30 @@ jobs:
               with open(gradle_props, "w", encoding="utf-8") as f:
                   f.write(props)
 
-          # app/build.gradle
           app_gradle = "app/build.gradle"
           if os.path.exists(app_gradle):
               with open(app_gradle, "r", encoding="utf-8", errors="ignore") as f:
                   text = f.read()
 
-              # Заменяем зависимость autoimageslider на локальный модуль (учитывая скобки и регистр)
+              # 1. Заменяем зависимость autoimageslider на локальный модуль,
+              #    добавляя перенос строки, чтобы следующие зависимости не склеились
               text = re.sub(
                   r"(implementation|api)\s*\(?\s*['\"]com\.github\.smarteist:[^'\"]+['\"]\s*\)?",
-                  "implementation project(':autoimageslider')",
+                  "implementation project(':autoimageslider')\n    ",
                   text,
                   flags=re.I
               )
 
-              # Убираем moduleName из defaultConfig.ndk (AGP 7 удалил NdkCompile)
+              # 2. Убираем moduleName из defaultConfig.ndk (AGP 7 удалил NdkCompile)
               text = re.sub(r'moduleName\s+["\'][^"\']+["\']', '', text)
 
-              # Версия 16.92
+              # 3. Версия 16.92
               version = os.environ.get("INPUT_VERSION", "16.92")
               text = re.sub(r'versionName\s+["\'][^"\']*["\']', f'versionName "{version}"', text)
 
               with open(app_gradle, "w", encoding="utf-8") as f:
                   f.write(text)
 
-          # strings.xml — название приложения (с поддержкой переносов строк)
           strings_path = "app/src/main/res/values/strings.xml"
           if os.path.exists(strings_path):
               with open(strings_path, "r", encoding="utf-8", errors="ignore") as f:
@@ -186,7 +182,6 @@ jobs:
               with open(strings_path, "w", encoding="utf-8") as f:
                   f.write(text)
 
-          # settings.gradle
           settings_path = "settings.gradle"
           if os.path.exists(settings_path):
               with open(settings_path, "r", encoding="utf-8", errors="ignore") as f:
@@ -312,11 +307,9 @@ jobs:
         run: |
           cd "$PROJECT_DIR"
 
-          # Удаляем .kts если он есть, чтобы не мешал
           rm -f autoimageslider/build.gradle.kts
           rm -f autoimageslider/settings.gradle autoimageslider/settings.gradle.kts
 
-          # Полностью перезаписываем build.gradle модуля чистым Groovy-конфигом
           cat > autoimageslider/build.gradle <<'GRADLE'
           apply plugin: 'com.android.library'
 
@@ -353,7 +346,6 @@ jobs:
           }
           GRADLE
 
-          # Делаем минимальный манифест без конфликтов
           mkdir -p autoimageslider/src/main
           cat > autoimageslider/src/main/AndroidManifest.xml <<'MANIFEST'
           <?xml version="1.0" encoding="utf-8"?>
