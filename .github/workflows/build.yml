@@ -222,12 +222,17 @@ jobs:
                       except Exception:
                           continue
                       if "com.android.library" in txt:
-                          has_attrs = False
+                          has_smarteist = False
                           for r2, d2, f2 in os.walk(root):
-                              if "attrs.xml" in f2:
-                                  has_attrs = True
+                              for fn in f2:
+                                  if fn.endswith((".java", ".kt")):
+                                      joined = os.path.join(r2, fn).replace("\\", "/")
+                                      if "com/smarteist/autoimageslider" in joined:
+                                          has_smarteist = True
+                                          break
+                              if has_smarteist:
                                   break
-                          candidates.append((root, has_attrs))
+                          candidates.append((root, has_smarteist))
 
               if not candidates:
                   print("Library module not found in archive")
@@ -235,7 +240,7 @@ jobs:
 
               candidates.sort(key=lambda x: (not x[1], "library" not in x[0].lower()))
               mod_dir = candidates[0][0]
-              print("Selected module:", mod_dir, "has_attrs:", candidates[0][1])
+              print("Selected module:", mod_dir, "has_smarteist:", candidates[0][1])
               if os.path.exists("autoimageslider"):
                   shutil.rmtree("autoimageslider")
               shutil.copytree(mod_dir, "autoimageslider")
@@ -312,10 +317,14 @@ jobs:
                   <attr name="sliderAutoCycleDirection" format="integer"/>
                   <attr name="sliderAutoCycleEnabled" format="boolean"/>
                   <attr name="sliderStartAutoCycle" format="boolean"/>
+                  <attr name="sliderImageRadius" format="dimension"/>
               </declare-styleable>
           </resources>
           '''
-          if not os.path.exists(attrs_path) or os.path.getsize(attrs_path) == 0 or "sliderIndicatorEnabled" not in open(attrs_path, encoding="utf-8", errors="ignore").read():
+          existing_attrs = ""
+          if os.path.exists(attrs_path):
+              existing_attrs = open(attrs_path, encoding="utf-8", errors="ignore").read()
+          if "sliderIndicatorEnabled" not in existing_attrs:
               with open(attrs_path, "w", encoding="utf-8") as f:
                   f.write(attrs_content)
 
