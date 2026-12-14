@@ -40,7 +40,7 @@ jobs:
           unzip -q source.zip -d android_project
           ls -la android_project
 
-      - name: Setup clean Android SDK 30
+      - name: Setup clean Android SDK 30 & NDK
         run: |
           set +o pipefail
           SDKMANAGER=$(find "$ANDROID_SDK_ROOT" -name sdkmanager | head -1)
@@ -57,12 +57,16 @@ jobs:
 
           ls -la "$SDK30/platforms/android-30" "$SDK30/build-tools/30.0.2"
 
+          # Копируем предустановленный NDK (берём самую старую из доступных версий для совместимости)
           if [ -d "$ANDROID_SDK_ROOT/ndk" ]; then
             mkdir -p "$SDK30/ndk"
             cp -r "$ANDROID_SDK_ROOT/ndk/"* "$SDK30/ndk/" 2>/dev/null || true
-            NDK_FIRST=$(ls "$SDK30/ndk" 2>/dev/null | head -1)
+            NDK_FIRST=$(ls "$SDK30/ndk" 2>/dev/null | sort -V | head -1)
             if [ -n "$NDK_FIRST" ]; then
               ln -sfn "$SDK30/ndk/$NDK_FIRST" "$SDK30/ndk-bundle"
+              echo "ANDROID_NDK_HOME=$SDK30/ndk-bundle" >> $GITHUB_ENV
+              echo "ANDROID_NDK_ROOT=$SDK30/ndk-bundle" >> $GITHUB_ENV
+              echo "NDK_HOME=$SDK30/ndk-bundle" >> $GITHUB_ENV
             fi
           fi
 
@@ -81,8 +85,11 @@ jobs:
           echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
           cd "$PROJECT_DIR"
 
-          rm -f local.properties
-          echo "sdk.dir=/home/runner/android-sdk30" > local.properties
+          # Сохраняем ndk.dir и sdk.dir
+          cat > local.properties <<'PROPS'
+          sdk.dir=/home/runner/android-sdk30
+          ndk.dir=/home/runner/android-sdk30/ndk-bundle
+          PROPS
 
           sed -i 's/\r$//' gradlew
           chmod +x gradlew
@@ -91,13 +98,13 @@ jobs:
           import os, re
 
           repos_block = """
-          maven { url 'https://maven.aliyun.com/repository/google' }
-          maven { url 'https://maven.aliyun.com/repository/jcenter' }
-          maven { url 'https://maven.aliyun.com/repository/public' }
-          maven { url 'https://maven.aliyun.com/repository/gradle-plugin' }
-          mavenCentral()
-          google()
-          maven { url 'https://jitpack.io' }
+              maven { url 'https://maven.aliyun.com/repository/google' }
+              maven { url 'https://maven.aliyun.com/repository/jcenter' }
+              maven { url 'https://maven.aliyun.com/repository/public' }
+              maven { url 'https://maven.aliyun.com/repository/gradle-plugin' }
+              mavenCentral()
+              google()
+              maven { url 'https://jitpack.io' }
           """
 
           for path in ["build.gradle", "settings.gradle", "app/build.gradle"]:
@@ -125,49 +132,61 @@ jobs:
               with open(path, "w", encoding="utf-8") as f:
                   f.write(text)
 
+          # gradle.properties
           gradle_props = "gradle.properties"
           if os.path.exists(gradle_props):
               with open(gradle_props, "r", encoding="utf-8", errors="ignore") as f:
                   props = f.read()
+              props = re.sub(r'android\.useDeprecatedNdk=.*', 'android.useDeprecatedNdk=false', props)
               if "android.useAndroidX" not in props:
                   props += "\nandroid.useAndroidX=true\nandroid.enableJetifier=true\n"
               props = re.sub(r'android\.overridePathCheck=.*', 'android.overridePathCheck=false', props)
               with open(gradle_props, "w", encoding="utf-8") as f:
                   f.write(props)
 
+          # app/build.gradle
           app_gradle = "app/build.gradle"
           if os.path.exists(app_gradle):
               with open(app_gradle, "r", encoding="utf-8", errors="ignore") as f:
                   text = f.read()
+
+              # Заменяем зависимость autoimageslider на локальный модуль (учитывая скобки и регистр)
               text = re.sub(
-                  r"(implementation|api)\s+['\"]com\.github\.smarteist:autoimageslider:[^'\"]+['\"]",
+                  r"(implementation|api)\s*\(?\s*['\"]com\.github\.smarteist:[^'\"]+['\"]\s*\)?",
                   "implementation project(':autoimageslider')",
-                  text
+                  text,
+                  flags=re.I
               )
-              with open(app_gradle, "w", encoding="utf-8") as f:
-                  f.write(text)
 
-          version = os.environ.get("INPUT_VERSION", "16.92")
-          app_name = os.environ.get("INPUT_APP_NAME", "XIRO DECOMPILER")
+              # Убираем moduleName из defaultConfig.ndk (AGP 7 удалил NdkCompile)
+              text = re.sub(r'moduleName\s+["\'][^"\']+["\']', '', text)
 
-          if os.path.exists(app_gradle):
-              with open(app_gradle, "r", encoding="utf-8", errors="ignore") as f:
-                  text = f.read()
+              # Версия 16.92
+              version = os.environ.get("INPUT_VERSION", "16.92")
               text = re.sub(r'versionName\s+["\'][^"\']*["\']', f'versionName "{version}"', text)
+
               with open(app_gradle, "w", encoding="utf-8") as f:
                   f.write(text)
 
+          # strings.xml — название приложения (с поддержкой переносов строк)
           strings_path = "app/src/main/res/values/strings.xml"
           if os.path.exists(strings_path):
               with open(strings_path, "r", encoding="utf-8", errors="ignore") as f:
                   text = f.read()
-              if '<string name="app_name">' in text:
-                  text = re.sub(r'(<string name="app_name">).*?(</string>)', rf'\1{app_name}\2', text)
+              app_name = os.environ.get("INPUT_APP_NAME", "XIRO DECOMPILER")
+              if re.search(r'<string\s+name="app_name"[^>]*>.*?</string>', text, re.S):
+                  text = re.sub(
+                      r'(<string\s+name="app_name"[^>]*>).*?(</string>)',
+                      rf'\1{app_name}\2',
+                      text,
+                      flags=re.S
+                  )
               else:
                   text = text.replace("</resources>", f'    <string name="app_name">{app_name}</string>\n</resources>')
               with open(strings_path, "w", encoding="utf-8") as f:
                   f.write(text)
 
+          # settings.gradle
           settings_path = "settings.gradle"
           if os.path.exists(settings_path):
               with open(settings_path, "r", encoding="utf-8", errors="ignore") as f:
@@ -181,13 +200,13 @@ jobs:
           INPUT_VERSION: ${{ github.event.inputs.version }}
           INPUT_APP_NAME: ${{ github.event.inputs.server_name }}
 
-      - name: Download AutoImageSlider from fork
+      - name: Download AutoImageSlider module
         run: |
           cd "$PROJECT_DIR"
           rm -rf temp_slider autoimageslider
 
           python3 - <<'PYEOF'
-          import urllib.request, json, zipfile, io, os, shutil
+          import urllib.request, zipfile, io, os, shutil, json
 
           def download_and_extract(url):
               print("Trying:", url)
@@ -224,13 +243,13 @@ jobs:
                           if not has_smarteist:
                               for r, d, f in os.walk(root):
                                   for fn in f:
-                                      if fn.endswith(".java") or fn.endswith(".kt"):
+                                      if fn.endswith((".java", ".kt")):
                                           if "com/smarteist" in os.path.join(r, fn):
                                               has_smarteist = True
                                               break
                                   if has_smarteist:
                                       break
-                          if has_smarteist or "autoimageslider" in root.lower():
+                          if has_smarteist or "autoimageslider" in root.lower() or "library" in root.lower():
                               candidates.append((root, has_smarteist))
 
               if not candidates:
@@ -250,7 +269,6 @@ jobs:
               "https://github.com/smarteist/AutoImageSlider/archive/refs/heads/main.zip",
               "https://github.com/denzcoskun/AutoImageSlider/archive/refs/heads/master.zip",
               "https://github.com/TutorialsAndroid/AutoImageSlider/archive/refs/heads/master.zip",
-              "https://github.com/AliAsadi/AutoImageSlider/archive/refs/heads/master.zip",
           ]
 
           success = False
@@ -260,9 +278,12 @@ jobs:
                   break
 
           if not success:
-              print("Searching GitHub API for AutoImageSlider forks...")
-              api_url = "https://api.github.com/search/repositories?q=AutoImageSlider+in:name&sort=stars&order=desc&per_page=20"
-              req = urllib.request.Request(api_url, headers={"User-Agent": "Mozilla/5.0"})
+              print("Searching GitHub API for AutoImageSlider repos...")
+              api_url = "https://api.github.com/search/repositories?q=AutoImageSlider+in:name&sort=stars&order=desc&per_page=30"
+              req = urllib.request.Request(api_url, headers={
+                  "User-Agent": "Mozilla/5.0",
+                  "Authorization": f"token {os.environ.get('GH_TOKEN', '')}"
+              })
               try:
                   data = json.loads(urllib.request.urlopen(req, timeout=60).read())
               except Exception as e:
@@ -282,51 +303,76 @@ jobs:
                       break
 
           if not success:
-              raise Exception("Не удалось найти рабочий форк AutoImageSlider")
+              raise Exception("Не удалось скачать AutoImageSlider")
           PYEOF
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-          python3 - <<'EOF'
-          import os, re
+      - name: Configure AutoImageSlider module
+        run: |
+          cd "$PROJECT_DIR"
 
-          mod_gradle = "autoimageslider/build.gradle"
-          if not os.path.exists(mod_gradle) and os.path.exists("autoimageslider/build.gradle.kts"):
-              mod_gradle = "autoimageslider/build.gradle.kts"
+          # Удаляем .kts если он есть, чтобы не мешал
+          rm -f autoimageslider/build.gradle.kts
+          rm -f autoimageslider/settings.gradle autoimageslider/settings.gradle.kts
 
-          if os.path.exists(mod_gradle):
-              with open(mod_gradle, "r", encoding="utf-8", errors="ignore") as f:
-                  text = f.read()
+          # Полностью перезаписываем build.gradle модуля чистым Groovy-конфигом
+          cat > autoimageslider/build.gradle <<'GRADLE'
+          apply plugin: 'com.android.library'
 
-              if "com.android.library" not in text:
-                  text = "apply plugin: 'com.android.library'\n" + text
+          android {
+              compileSdkVersion 30
+              buildToolsVersion "30.0.2"
 
-              text = re.sub(r'apply plugin:\s*[\'"]com\.android\.application[\'"]', "apply plugin: 'com.android.library'", text)
-              text = re.sub(r'id\s*\(?[\'"]com\.android\.application[\'"]\)?', "id 'com.android.library'", text)
-              text = re.sub(r'compileSdkVersion\s+\d+', 'compileSdkVersion 30', text)
-              text = re.sub(r'buildToolsVersion\s+[\'"][^\'"]+[\'"]', 'buildToolsVersion "30.0.2"', text)
-              text = re.sub(r'targetSdkVersion\s+\d+', 'targetSdkVersion 30', text)
-              text = re.sub(r'minSdkVersion\s+\d+', 'minSdkVersion 21', text)
-              text = text.replace("jcenter()", "mavenCentral()\n    google()")
+              defaultConfig {
+                  minSdkVersion 21
+                  targetSdkVersion 30
+                  versionCode 1
+                  versionName "1.0"
+              }
 
-              if "namespace" not in text and "android {" in text:
-                  text = text.replace("android {", 'android {\n    namespace "com.smarteist.autoimageslider"', 1)
+              buildTypes {
+                  release {
+                      minifyEnabled false
+                      proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+                  }
+              }
 
-              with open(mod_gradle, "w", encoding="utf-8") as f:
-                  f.write(text)
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_1_8
+                  targetCompatibility JavaVersion.VERSION_1_8
+              }
+          }
 
-          manifest_path = "autoimageslider/src/main/AndroidManifest.xml"
-          if os.path.exists(manifest_path):
-              with open(manifest_path, "r", encoding="utf-8", errors="ignore") as f:
-                  m = f.read()
-              if "package=" not in m:
-                  m = re.sub(r'<manifest', '<manifest package="com.smarteist.autoimageslider"', m, count=1)
-                  with open(manifest_path, "w", encoding="utf-8") as f:
-                      f.write(m)
-          EOF
+          dependencies {
+              implementation 'androidx.appcompat:appcompat:1.2.0'
+              implementation 'androidx.constraintlayout:constraintlayout:2.0.4'
+              implementation 'com.google.android.material:material:1.2.1'
+              implementation 'androidx.cardview:cardview:1.0.0'
+              implementation 'androidx.viewpager2:viewpager2:1.0.0'
+          }
+          GRADLE
+
+          # Делаем минимальный манифест без конфликтов
+          mkdir -p autoimageslider/src/main
+          cat > autoimageslider/src/main/AndroidManifest.xml <<'MANIFEST'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest package="com.smarteist.autoimageslider" />
+          MANIFEST
 
       - name: Build APK
         run: |
           cd "$PROJECT_DIR"
-          ./gradlew assembleDebug --no-daemon --stacktrace
+          set +e
+          ./gradlew assembleDebug --no-daemon --console=plain --stacktrace > /tmp/gradle_build.log 2>&1
+          RC=$?
+          echo "========== GRADLE FAILURE BLOCK =========="
+          awk '/FAILURE:/,/BUILD FAILED/' /tmp/gradle_build.log || true
+          echo "========== END FAILURE BLOCK =========="
+          if [ $RC -ne 0 ]; then
+            tail -n 60 /tmp/gradle_build.log
+          fi
+          exit $RC
 
       - name: Find APK
         id: find_apk
