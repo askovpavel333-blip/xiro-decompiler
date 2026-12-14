@@ -40,21 +40,42 @@ jobs:
           unzip -q source.zip -d android_project
           ls -la android_project
 
+      # ВАЖНО: ставим SDK до переключения на JDK 11, чтобы sdkmanager работал на JDK 17
+      - name: Setup clean Android SDK 30
+        run: |
+          set +o pipefail
+          SDKMANAGER=$(find "$ANDROID_SDK_ROOT" -name sdkmanager | head -1)
+          echo "SDKMANAGER=$SDKMANAGER"
+
+          SDK30="/home/runner/android-sdk30"
+          mkdir -p "$SDK30"
+
+          (yes || true) | "$SDKMANAGER" --sdk_root="$SDK30" --licenses > /dev/null 2>&1 || true
+          (yes || true) | "$SDKMANAGER" --sdk_root="$SDK30" \
+            "platform-tools" \
+            "platforms;android-30" \
+            "build-tools;30.0.2" > /dev/null 2>&1 || true
+
+          ls -la "$SDK30/platforms/android-30" "$SDK30/build-tools/30.0.2"
+
+          # Пробрасываем предустановленный NDK, если проект использует native-сборку
+          if [ -d "$ANDROID_SDK_ROOT/ndk" ]; then
+            mkdir -p "$SDK30/ndk"
+            cp -r "$ANDROID_SDK_ROOT/ndk/"* "$SDK30/ndk/" 2>/dev/null || true
+            NDK_FIRST=$(ls "$SDK30/ndk" 2>/dev/null | head -1)
+            if [ -n "$NDK_FIRST" ]; then
+              ln -sfn "$SDK30/ndk/$NDK_FIRST" "$SDK30/ndk-bundle"
+            fi
+          fi
+
+          echo "ANDROID_SDK_ROOT=$SDK30" >> $GITHUB_ENV
+          echo "ANDROID_HOME=$SDK30" >> $GITHUB_ENV
+
       - name: Set up JDK 11
         uses: actions/setup-java@v4
         with:
           java-version: '11'
           distribution: 'temurin'
-
-      - name: Setup clean Android SDK 30
-        run: |
-          SDKMANAGER=$(find "$ANDROID_SDK_ROOT" -name sdkmanager | head -1)
-          echo "SDKMANAGER=$SDKMANAGER"
-          yes | "$SDKMANAGER" --sdk_root=/opt/sdk30 --licenses > /dev/null 2>&1 || true
-          yes | "$SDKMANAGER" --sdk_root=/opt/sdk30 "platform-tools" "platforms;android-30" "build-tools;30.0.2" > /dev/null 2>&1
-          ls -la /opt/sdk30/platforms /opt/sdk30/build-tools
-          echo "ANDROID_SDK_ROOT=/opt/sdk30" >> $GITHUB_ENV
-          echo "ANDROID_HOME=/opt/sdk30" >> $GITHUB_ENV
 
       - name: Prepare project & fix dependencies
         run: |
@@ -63,7 +84,7 @@ jobs:
           cd "$PROJECT_DIR"
 
           rm -f local.properties
-          echo "sdk.dir=/opt/sdk30" > local.properties
+          echo "sdk.dir=/home/runner/android-sdk30" > local.properties
 
           sed -i 's/\r$//' gradlew
           chmod +x gradlew
@@ -81,7 +102,6 @@ jobs:
           maven { url 'https://jitpack.io' }
           """
 
-          # Патчим репозитории и версии SDK
           for path in ["build.gradle", "settings.gradle", "app/build.gradle"]:
               if not os.path.exists(path):
                   continue
@@ -117,20 +137,18 @@ jobs:
               with open(gradle_props, "w", encoding="utf-8") as f:
                   f.write(props)
 
-          # Заменяем JitPack autoimageslider на локальный модуль
           app_gradle = "app/build.gradle"
           if os.path.exists(app_gradle):
               with open(app_gradle, "r", encoding="utf-8", errors="ignore") as f:
                   text = f.read()
               text = re.sub(
                   r"(implementation|api)\s+['\"]com\.github\.smarteist:autoimageslider:[^'\"]+['\"]",
-                  r"implementation project(':autoimageslider')",
+                  "implementation project(':autoimageslider')",
                   text
               )
               with open(app_gradle, "w", encoding="utf-8") as f:
                   f.write(text)
 
-          # Подставляем версию 16.92 и название
           version = os.environ.get("INPUT_VERSION", "16.92")
           app_name = os.environ.get("INPUT_APP_NAME", "XIRO DECOMPILER")
 
@@ -170,28 +188,24 @@ jobs:
           cd "$PROJECT_DIR"
           rm -rf temp_slider autoimageslider
 
-          if ! git clone --depth 1 https://github.com/smarteist/AutoImageSlider.git temp_slider 2>/dev/null; then
-            echo "Оригинал недоступен, ищем форк..."
-            REPO_URL=$(curl -s "https://api.github.com/search/repositories?q=AutoImageSlider+in:name&sort=stars" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d['items'][0]['clone_url'] if d.get('items') else '')")
-            git clone --depth 1 "$REPO_URL" temp_slider
-          fi
+          git clone --depth 1 https://github.com/smarteist/AutoImageSlider.git temp_slider
 
-          # Ищем папку модуля, где подключен com.android.library
           MODULE_DIR=$(grep -rl "com.android.library" temp_slider --include="build.gradle" --include="build.gradle.kts" | head -1 | xargs -r dirname)
-          if [ -z "$MODULE_DIR" ]; then
-            echo "Не найден модуль com.android.library, пробуем library/"
-            if [ -d temp_slider/library ]; then
+          if [ -z "$MODULE_DIR" ] || [ "$MODULE_DIR" = "." ]; then
+            if [ -d temp_slider/autoimageslider ]; then
+              MODULE_DIR="temp_slider/autoimageslider"
+            elif [ -d temp_slider/library ]; then
               MODULE_DIR="temp_slider/library"
             else
               MODULE_DIR="temp_slider"
             fi
           fi
-          echo "Выбран модуль: $MODULE_DIR"
+          echo "MODULE_DIR=$MODULE_DIR"
           cp -r "$MODULE_DIR" ./autoimageslider
 
-          # Гарантируем, что build.gradle модуля подключает android library
           python3 - <<'EOF'
           import os, re
+
           mod_gradle = "autoimageslider/build.gradle"
           if not os.path.exists(mod_gradle) and os.path.exists("autoimageslider/build.gradle.kts"):
               mod_gradle = "autoimageslider/build.gradle.kts"
@@ -204,6 +218,7 @@ jobs:
                   text = "apply plugin: 'com.android.library'\n" + text
 
               text = re.sub(r'apply plugin:\s*[\'"]com\.android\.application[\'"]', "apply plugin: 'com.android.library'", text)
+              text = re.sub(r'id\s*\(?[\'"]com\.android\.application[\'"]\)?', "id 'com.android.library'", text)
               text = re.sub(r'compileSdkVersion\s+\d+', 'compileSdkVersion 30', text)
               text = re.sub(r'buildToolsVersion\s+[\'"][^\'"]+[\'"]', 'buildToolsVersion "30.0.2"', text)
               text = re.sub(r'targetSdkVersion\s+\d+', 'targetSdkVersion 30', text)
@@ -211,6 +226,15 @@ jobs:
 
               with open(mod_gradle, "w", encoding="utf-8") as f:
                   f.write(text)
+
+          manifest_path = "autoimageslider/src/main/AndroidManifest.xml"
+          if os.path.exists(manifest_path):
+              with open(manifest_path, "r", encoding="utf-8", errors="ignore") as f:
+                  m = f.read()
+              if "package=" not in m:
+                  m = re.sub(r'<manifest', '<manifest package="com.smarteist.autoimageslider"', m, count=1)
+                  with open(manifest_path, "w", encoding="utf-8") as f:
+                      f.write(m)
           EOF
 
       - name: Build APK
