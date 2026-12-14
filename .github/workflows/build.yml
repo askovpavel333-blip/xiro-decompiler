@@ -44,8 +44,6 @@ jobs:
         run: |
           set +o pipefail
           SDKMANAGER=$(find "$ANDROID_SDK_ROOT" -name sdkmanager | head -1)
-          echo "SDKMANAGER=$SDKMANAGER"
-
           SDK30="/home/runner/android-sdk30"
           mkdir -p "$SDK30"
 
@@ -55,8 +53,6 @@ jobs:
             "platforms;android-30" \
             "build-tools;30.0.2" > /dev/null 2>&1 || true
 
-          ls -la "$SDK30/platforms/android-30" "$SDK30/build-tools/30.0.2"
-
           if [ -d "$ANDROID_SDK_ROOT/ndk" ]; then
             mkdir -p "$SDK30/ndk"
             cp -r "$ANDROID_SDK_ROOT/ndk/"* "$SDK30/ndk/" 2>/dev/null || true
@@ -64,11 +60,8 @@ jobs:
             if [ -n "$NDK_FIRST" ]; then
               ln -sfn "$SDK30/ndk/$NDK_FIRST" "$SDK30/ndk-bundle"
               echo "ANDROID_NDK_HOME=$SDK30/ndk-bundle" >> $GITHUB_ENV
-              echo "ANDROID_NDK_ROOT=$SDK30/ndk-bundle" >> $GITHUB_ENV
-              echo "NDK_HOME=$SDK30/ndk-bundle" >> $GITHUB_ENV
             fi
           fi
-
           echo "ANDROID_SDK_ROOT=$SDK30" >> $GITHUB_ENV
           echo "ANDROID_HOME=$SDK30" >> $GITHUB_ENV
 
@@ -146,19 +139,18 @@ jobs:
               with open(app_gradle, "r", encoding="utf-8", errors="ignore") as f:
                   text = f.read()
 
-              # 1. Заменяем зависимость autoimageslider на локальный модуль,
-              #    добавляя перенос строки, чтобы следующие зависимости не склеились
+              # Удаляем старую зависимость autoimageslider и подключаем локальный модуль с переносом строки
               text = re.sub(
-                  r"(implementation|api)\s*\(?\s*['\"]com\.github\.smarteist:[^'\"]+['\"]\s*\)?",
-                  "implementation project(':autoimageslider')\n    ",
+                  r".*com\.github\.smarteist:autoimageslider.*\n?",
+                  "    implementation project(':autoimageslider')\n",
                   text,
                   flags=re.I
               )
 
-              # 2. Убираем moduleName из defaultConfig.ndk (AGP 7 удалил NdkCompile)
+              # Убираем moduleName из defaultConfig.ndk
               text = re.sub(r'moduleName\s+["\'][^"\']+["\']', '', text)
 
-              # 3. Версия 16.92
+              # Версия 16.92
               version = os.environ.get("INPUT_VERSION", "16.92")
               text = re.sub(r'versionName\s+["\'][^"\']*["\']', f'versionName "{version}"', text)
 
@@ -186,6 +178,7 @@ jobs:
           if os.path.exists(settings_path):
               with open(settings_path, "r", encoding="utf-8", errors="ignore") as f:
                   s = f.read()
+              s = re.sub(r"include\s+['\"]:autoimageslider['\"]\s*", "", s)
               if ":autoimageslider" not in s:
                   s += "\ninclude ':autoimageslider'\n"
               with open(settings_path, "w", encoding="utf-8") as f:
@@ -195,7 +188,7 @@ jobs:
           INPUT_VERSION: ${{ github.event.inputs.version }}
           INPUT_APP_NAME: ${{ github.event.inputs.server_name }}
 
-      - name: Download AutoImageSlider module
+      - name: Download AutoImageSlider source
         run: |
           cd "$PROJECT_DIR"
           rm -rf temp_slider autoimageslider
@@ -231,29 +224,22 @@ jobs:
                           txt = open(gpath, encoding="utf-8", errors="ignore").read()
                       except Exception:
                           continue
-                      if "com.android.library" in txt or "com.android.application" in txt:
-                          has_smarteist = False
-                          if os.path.isdir(os.path.join(root, "src/main/java/com/smarteist")):
-                              has_smarteist = True
-                          if not has_smarteist:
-                              for r, d, f in os.walk(root):
-                                  for fn in f:
-                                      if fn.endswith((".java", ".kt")):
-                                          if "com/smarteist" in os.path.join(r, fn):
-                                              has_smarteist = True
-                                              break
-                                  if has_smarteist:
-                                      break
-                          if has_smarteist or "autoimageslider" in root.lower() or "library" in root.lower():
-                              candidates.append((root, has_smarteist))
+                      if "com.android.library" in txt:
+                          has_attrs = False
+                          for r2, d2, f2 in os.walk(root):
+                              if "attrs.xml" in f2:
+                                  has_attrs = True
+                                  break
+                          candidates.append((root, has_attrs))
 
               if not candidates:
-                  print("Module not found in archive")
+                  print("Library module not found in archive")
                   return False
 
+              # Выбираем модуль, где есть attrs.xml, иначе с именем library/autoimageslider
               candidates.sort(key=lambda x: (not x[1], "library" not in x[0].lower()))
               mod_dir = candidates[0][0]
-              print("Selected module:", mod_dir)
+              print("Selected module:", mod_dir, "has_attrs:", candidates[0][1])
               if os.path.exists("autoimageslider"):
                   shutil.rmtree("autoimageslider")
               shutil.copytree(mod_dir, "autoimageslider")
@@ -263,7 +249,6 @@ jobs:
               "https://github.com/smarteist/AutoImageSlider/archive/refs/heads/master.zip",
               "https://github.com/smarteist/AutoImageSlider/archive/refs/heads/main.zip",
               "https://github.com/denzcoskun/AutoImageSlider/archive/refs/heads/master.zip",
-              "https://github.com/TutorialsAndroid/AutoImageSlider/archive/refs/heads/master.zip",
           ]
 
           success = False
@@ -273,7 +258,7 @@ jobs:
                   break
 
           if not success:
-              print("Searching GitHub API for AutoImageSlider repos...")
+              print("Searching GitHub API for AutoImageSlider forks with library...")
               api_url = "https://api.github.com/search/repositories?q=AutoImageSlider+in:name&sort=stars&order=desc&per_page=30"
               req = urllib.request.Request(api_url, headers={
                   "User-Agent": "Mozilla/5.0",
@@ -298,7 +283,7 @@ jobs:
                       break
 
           if not success:
-              raise Exception("Не удалось скачать AutoImageSlider")
+              raise Exception("Не удалось скачать исходники AutoImageSlider")
           PYEOF
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -307,9 +292,54 @@ jobs:
         run: |
           cd "$PROJECT_DIR"
 
+          # Удаляем .kts и вложенные settings, чтобы Gradle не путался
           rm -f autoimageslider/build.gradle.kts
           rm -f autoimageslider/settings.gradle autoimageslider/settings.gradle.kts
 
+          # Гарантированно создаём attrs.xml, если его нет или он пустой
+          mkdir -p autoimageslider/src/main/res/values
+          if [ ! -s autoimageslider/src/main/res/values/attrs.xml ]; then
+            cat > autoimageslider/src/main/res/values/attrs.xml <<'ATTRS'
+            <?xml version="1.0" encoding="utf-8"?>
+            <resources>
+                <declare-styleable name="SliderLayout">
+                    <attr name="sliderIndicatorEnabled" format="boolean"/>
+                    <attr name="sliderIndicatorGravity" format="integer"/>
+                    <attr name="sliderIndicatorMarginBottom" format="dimension"/>
+                    <attr name="sliderIndicatorOrientation" format="integer"/>
+                    <attr name="sliderIndicatorPadding" format="dimension"/>
+                    <attr name="sliderIndicatorRadius" format="dimension"/>
+                    <attr name="sliderIndicatorMargin" format="dimension"/>
+                    <attr name="sliderIndicatorSelectedColor" format="color"/>
+                    <attr name="sliderIndicatorUnselectedColor" format="color"/>
+                    <attr name="sliderScrollTimeInSec" format="integer"/>
+                    <attr name="sliderAutoCycleDirection" format="integer"/>
+                    <attr name="sliderAutoCycleEnabled" format="boolean"/>
+                    <attr name="sliderStartAutoCycle" format="boolean"/>
+                </declare-styleable>
+            </resources>
+            ATTRS
+          fi
+
+          # Принудительно прописываем package в манифесте
+          mkdir -p autoimageslider/src/main
+          if [ ! -f autoimageslider/src/main/AndroidManifest.xml ]; then
+            cat > autoimageslider/src/main/AndroidManifest.xml <<'MANIFEST'
+            <?xml version="1.0" encoding="utf-8"?>
+            <manifest package="com.smarteist.autoimageslider" />
+            MANIFEST
+          else
+            python3 - <<'EOF'
+          import re
+          p = "autoimageslider/src/main/AndroidManifest.xml"
+          t = open(p, encoding="utf-8", errors="ignore").read()
+          if "package=" not in t:
+              t = re.sub(r'<manifest', '<manifest package="com.smarteist.autoimageslider"', t, count=1)
+              open(p, "w", encoding="utf-8").write(t)
+          EOF
+          fi
+
+          # Перезаписываем build.gradle библиотеки чистым конфигом
           cat > autoimageslider/build.gradle <<'GRADLE'
           apply plugin: 'com.android.library'
 
@@ -345,12 +375,6 @@ jobs:
               implementation 'androidx.viewpager2:viewpager2:1.0.0'
           }
           GRADLE
-
-          mkdir -p autoimageslider/src/main
-          cat > autoimageslider/src/main/AndroidManifest.xml <<'MANIFEST'
-          <?xml version="1.0" encoding="utf-8"?>
-          <manifest package="com.smarteist.autoimageslider" />
-          MANIFEST
 
       - name: Build APK
         run: |
