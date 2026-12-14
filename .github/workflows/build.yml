@@ -46,29 +46,83 @@ jobs:
           java-version: '11'
           distribution: 'temurin'
 
-      - name: Prepare project
+      - name: Prepare project & fix dependencies
         run: |
           PROJECT_DIR=$(find android_project -maxdepth 2 -name "gradlew" -printf '%h\n' | head -1)
           echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
           cd "$PROJECT_DIR"
 
           rm -f local.properties
-          echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
+          echo "sdk.dir=${ANDROID_HOME:-$ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}" > local.properties
 
           sed -i 's/\r$//' gradlew
           chmod +x gradlew
 
+          # 1. Патчим репозитории (добавляем MavenCentral и зеркала Aliyun)
           python3 - <<'EOF'
-          import os, re
+          import os, re, glob
+
+          repos_block = """
+          maven { url 'https://maven.aliyun.com/repository/google' }
+          maven { url 'https://maven.aliyun.com/repository/jcenter' }
+          maven { url 'https://maven.aliyun.com/repository/public' }
+          maven { url 'https://maven.aliyun.com/repository/gradle-plugin' }
+          mavenCentral()
+          google()
+          maven { url 'https://jitpack.io' }
+          """
+
+          for path in ["build.gradle", "settings.gradle", "app/build.gradle"]:
+              if not os.path.exists(path):
+                  continue
+              with open(path, "r", encoding="utf-8", errors="ignore") as f:
+                  text = f.read()
+
+              # Заменяем jcenter() и добавляем недостающие репозитории
+              text = text.replace("jcenter()", repos_block)
+              
+              if "mavenCentral()" not in text:
+                  # Вставляем в блок repositories / allprojects / dependencyResolutionManagement
+                  if "repositories {" in text:
+                      text = text.replace("repositories {", "repositories {\n" + repos_block, 1)
+                  elif "allprojects {" in text:
+                      text = text.replace("allprojects {", "allprojects {\n    repositories {\n" + repos_block + "\n    }", 1)
+          
+              with open(path, "w", encoding="utf-8") as f:
+                  f.write(text)
+
+          # Убеждаемся, что androidx включён
+          gradle_props = "gradle.properties"
+          if os.path.exists(gradle_props):
+              with open(gradle_props, "r", encoding="utf-8", errors="ignore") as f:
+                  props = f.read()
+              if "android.useAndroidX" not in props:
+                  props += "\nandroid.useAndroidX=true\nandroid.enableJetifier=true\n"
+              with open(gradle_props, "w", encoding="utf-8") as f:
+                  f.write(props)
+
+          # 2. Заменяем JitPack autoimageslider на локальный модуль
+          app_gradle = "app/build.gradle"
+          if os.path.exists(app_gradle):
+              with open(app_gradle, "r", encoding="utf-8", errors="ignore") as f:
+                  text = f.read()
+              text = re.sub(
+                  r"implementation\s+['\"]com\.github\.smarteist:autoimageslider:[^'\"]+['\"]",
+                  "implementation project(':autoimageslider')",
+                  text
+              )
+              with open(app_gradle, "w", encoding="utf-8") as f:
+                  f.write(text)
+
+          # 3. Подставляем версию 16.92 и название проекта
           version = os.environ.get("INPUT_VERSION", "16.92")
           app_name = os.environ.get("INPUT_APP_NAME", "XIRO DECOMPILER")
 
-          gradle_path = "app/build.gradle"
-          if os.path.exists(gradle_path):
-              with open(gradle_path, "r", encoding="utf-8", errors="ignore") as f:
+          if os.path.exists(app_gradle):
+              with open(app_gradle, "r", encoding="utf-8", errors="ignore") as f:
                   text = f.read()
               text = re.sub(r'versionName\s+["\'][^"\']*["\']', f'versionName "{version}"', text)
-              with open(gradle_path, "w", encoding="utf-8") as f:
+              with open(app_gradle, "w", encoding="utf-8") as f:
                   f.write(text)
 
           strings_path = "app/src/main/res/values/strings.xml"
@@ -78,13 +132,63 @@ jobs:
               if '<string name="app_name">' in text:
                   text = re.sub(r'(<string name="app_name">).*?(</string>)', rf'\1{app_name}\2', text)
               else:
-                  text = text.replace('</resources>', f'    <string name="app_name">{app_name}</string>\n</resources>')
+                  text = text.replace("</resources>", f'    <string name="app_name">{app_name}</string>\n</resources>')
               with open(strings_path, "w", encoding="utf-8") as f:
                   f.write(text)
+
+          # 4. Добавляем include ':autoimageslider' в settings.gradle
+          settings_path = "settings.gradle"
+          if os.path.exists(settings_path):
+              with open(settings_path, "r", encoding="utf-8", errors="ignore") as f:
+                  s = f.read()
+              if ":autoimageslider" not in s:
+                  s += "\ninclude ':autoimageslider'\n"
+              with open(settings_path, "w", encoding="utf-8") as f:
+                  f.write(s)
           EOF
         env:
           INPUT_VERSION: ${{ github.event.inputs.version }}
           INPUT_APP_NAME: ${{ github.event.inputs.server_name }}
+
+      - name: Clone AutoImageSlider module
+        run: |
+          cd "$PROJECT_DIR"
+          
+          # Пробуем оригинал, а если удалён — ищем публичный форк через GitHub API
+          if ! git clone --depth 1 https://github.com/smarteist/AutoImageSlider.git temp_slider 2>/dev/null; then
+            echo "Оригинал недоступен, ищем форк..."
+            REPO_URL=$(python3 -c "
+          import urllib.request, json
+          req = urllib.request.Request('https://api.github.com/search/repositories?q=AutoImageSlider+in:name&sort=stars', headers={'User-Agent': 'actions'})
+          data = json.loads(urllib.request.urlopen(req).read())
+          for item in data.get('items', []):
+              if item['clone_url']:
+                  print(item['clone_url'])
+                  break
+          ")
+            git clone --depth 1 "$REPO_URL" temp_slider
+          fi
+
+          # Копируем модуль autoimageslider в корень проекта
+          if [ -d temp_slider/autoimageslider ]; then
+            cp -r temp_slider/autoimageslider ./autoimageslider
+          else
+            cp -r temp_slider ./autoimageslider
+          fi
+
+          # Патчим build.gradle модуля под современный Android SDK
+          python3 - <<'EOF'
+          import os, re
+          mod_gradle = "autoimageslider/build.gradle"
+          if os.path.exists(mod_gradle):
+              with open(mod_gradle, "r", encoding="utf-8", errors="ignore") as f:
+                  text = f.read()
+              text = re.sub(r'compileSdkVersion\s+\d+', 'compileSdkVersion 33', text)
+              text = re.sub(r'targetSdkVersion\s+\d+', 'targetSdkVersion 33', text)
+              text = re.sub(r'minSdkVersion\s+\d+', 'minSdkVersion 21', text)
+              with open(mod_gradle, "w", encoding="utf-8") as f:
+                  f.write(text)
+          EOF
 
       - name: Build APK
         run: |
