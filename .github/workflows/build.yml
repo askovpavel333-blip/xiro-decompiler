@@ -1,0 +1,112 @@
+name: Build Xiro APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      server_name:
+        description: 'Название проекта'
+        required: true
+      chat_id:
+        description: 'Telegram chat ID'
+        required: true
+      version:
+        description: 'Версия лаунчера'
+        required: true
+        default: '16.92'
+      theme:
+        description: 'Тема оформления'
+        required: false
+        default: 'classic'
+      api_link:
+        description: 'JSON конфиг'
+        required: false
+        default: ''
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout bot repo
+        uses: actions/checkout@v4
+
+      - name: Download Android source
+        run: |
+          echo "Скачиваем исходники Black-Russia-Source..."
+          wget -q https://github.com/Parad1st/Black-Russia-Source/archive/refs/tags/APK.zip -O source.zip
+          unzip -q source.zip -d android_project
+          ls -la android_project
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Prepare project
+        run: |
+          PROJECT_DIR=$(find android_project -maxdepth 2 -name "gradlew" -printf '%h\n' | head -1)
+          echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
+          cd "$PROJECT_DIR"
+
+          rm -f local.properties
+          echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
+
+          sed -i 's/\r$//' gradlew
+          chmod +x gradlew
+
+          python3 - <<'EOF'
+          import os, re
+          version = os.environ.get("INPUT_VERSION", "16.92")
+          app_name = os.environ.get("INPUT_APP_NAME", "XIRO DECOMPILER")
+
+          gradle_path = "app/build.gradle"
+          if os.path.exists(gradle_path):
+              with open(gradle_path, "r", encoding="utf-8", errors="ignore") as f:
+                  text = f.read()
+              # Меняем versionName на 16.92
+              text = re.sub(r'versionName\s+["\'][^"\']*["\']', f'versionName "{version}"', text)
+              with open(gradle_path, "w", encoding="utf-8") as f:
+                  f.write(text)
+
+          strings_path = "app/src/main/res/values/strings.xml"
+          if os.path.exists(strings_path):
+              with open(strings_path, "r", encoding="utf-8", errors="ignore") as f:
+                  text = f.read()
+              # Меняем название приложения
+              text = re.sub(r'(<string name="app_name">).*?(</string>)', rf'\1{app_name}\2', text)
+              with open(strings_path, "w", encoding="utf-8") as f:
+                  f.write(text)
+          EOF
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+          INPUT_APP_NAME: ${{ github.event.inputs.server_name }}
+
+      - name: Build APK
+        run: |
+          cd "$PROJECT_DIR"
+          ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Find APK
+        id: find_apk
+        run: |
+          APK_PATH=$(find android_project -name "*.apk" | head -1)
+          echo "Найден APK: $APK_PATH"
+          echo "apk_path=$APK_PATH" >> $GITHUB_OUTPUT
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ steps.find_apk.outputs.apk_path }}
+          tag_name: v${{ github.event.inputs.version }}-${{ github.run_number }}
+          name: ${{ github.event.inputs.server_name }} v${{ github.event.inputs.version }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Notify Bot
+        run: |
+          APK_NAME=$(basename "${{ steps.find_apk.outputs.apk_path }}")
+          APK_URL="https://github.com/${{ github.repository }}/releases/download/v${{ github.event.inputs.version }}-${{ github.run_number }}/$APK_NAME"
+          curl -sS -X POST https://xiro-decompiler.onrender.com/api/apk_ready \
+            -H "Content-Type: application/json" \
+            -d "{\"user_id\": ${{ github.event.inputs.chat_id }}, \"apk_url\": \"$APK_URL\"}" || true
