@@ -10,11 +10,14 @@ on:
         description: 'Telegram chat ID'
         required: true
       version:
-        description: 'Версия лаунчера'
+        description: 'Версия'
         required: true
         default: '16.92'
+      srv_ip:
+        description: 'IP:порт игрового сервера'
+        required: true
       theme:
-        description: 'Тема оформления'
+        description: 'Тема'
         required: false
         default: 'classic'
       api_link:
@@ -30,381 +33,150 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout bot repo
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Download Android source
+      - name: Download base APK from Dropbox
         run: |
-          wget -q https://github.com/Parad1st/Black-Russia-Source/archive/refs/tags/APK.zip -O source.zip || \
-          wget -q https://github.com/Parad1st/Black-Russia-Source/archive/refs/heads/main.zip -O source.zip
-          unzip -q source.zip -d android_project
-          ls -la android_project
-
-      - name: Setup clean Android SDK 30 & NDK
-        run: |
-          set +o pipefail
-          SDKMANAGER=$(find "$ANDROID_SDK_ROOT" -name sdkmanager | head -1)
-          SDK30="/home/runner/android-sdk30"
-          mkdir -p "$SDK30"
-
-          (yes || true) | "$SDKMANAGER" --sdk_root="$SDK30" --licenses > /dev/null 2>&1 || true
-          (yes || true) | "$SDKMANAGER" --sdk_root="$SDK30" \
-            "platform-tools" \
-            "platforms;android-30" \
-            "build-tools;30.0.2" > /dev/null 2>&1 || true
-
-          if [ -d "$ANDROID_SDK_ROOT/ndk" ]; then
-            mkdir -p "$SDK30/ndk"
-            cp -r "$ANDROID_SDK_ROOT/ndk/"* "$SDK30/ndk/" 2>/dev/null || true
-            NDK_FIRST=$(ls "$SDK30/ndk" 2>/dev/null | sort -V | head -1)
-            if [ -n "$NDK_FIRST" ]; then
-              ln -sfn "$SDK30/ndk/$NDK_FIRST" "$SDK30/ndk-bundle"
-              echo "ANDROID_NDK_HOME=$SDK30/ndk-bundle" >> $GITHUB_ENV
-            fi
+          wget --user-agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64)" -q -O base.apk "https://www.dropbox.com/scl/fi/q3kglc1yroh5fcpmwez94/base.apk?rlkey=7wysk3qqz227c9hav261kice1&st=858a5y78&dl=1"
+          ls -lh base.apk
+          if ! unzip -t base.apk >/dev/null 2>&1; then
+            echo "ERROR: base.apk is not a valid APK/ZIP (Dropbox вернул HTML или ошибку)"
+            head -c 500 base.apk
+            exit 1
           fi
-          echo "ANDROID_SDK_ROOT=$SDK30" >> $GITHUB_ENV
-          echo "ANDROID_HOME=$SDK30" >> $GITHUB_ENV
 
-      - name: Set up JDK 11
-        uses: actions/setup-java@v4
-        with:
-          java-version: '11'
-          distribution: 'temurin'
-
-      - name: Prepare project & fix dependencies
+      - name: Download apktool and signer
         run: |
-          PROJECT_DIR=$(find android_project -maxdepth 2 -name "gradlew" -printf '%h\n' | head -1)
-          echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
-          cd "$PROJECT_DIR"
+          wget -q https://github.com/iBotPeaches/Apktool/releases/download/v2.9.3/apktool_2.9.3.jar -O apktool.jar
+          wget -q https://github.com/patrickfav/uber-apk-signer/releases/download/v1.3.0/uber-apk-signer-1.3.0.jar -O signer.jar
 
-          printf "sdk.dir=/home/runner/android-sdk30\nndk.dir=/home/runner/android-sdk30/ndk-bundle\n" > local.properties
-          sed -i 's/\r$//' gradlew
-          chmod +x gradlew
+      - name: Decode APK
+        run: java -jar apktool.jar d base.apk -o out -f
 
-          python3 - <<'PYEOF'
-          import os, re
+      - name: Patch name, version, IP in libplugin.so and configs
+        run: |
+          python3 - <<'PY'
+          import os, re, glob
 
-          repos_block = """
-              maven { url 'https://maven.aliyun.com/repository/google' }
-              maven { url 'https://maven.aliyun.com/repository/jcenter' }
-              maven { url 'https://maven.aliyun.com/repository/public' }
-              maven { url 'https://maven.aliyun.com/repository/gradle-plugin' }
-              mavenCentral()
-              google()
-              maven { url 'https://jitpack.io' }
-          """
+          version = os.environ["INPUT_VERSION"]
+          app_name = os.environ["INPUT_APP_NAME"]
+          srv_ip_full = os.environ["INPUT_SRV_IP"].strip()
 
-          for path in ["build.gradle", "settings.gradle", "app/build.gradle"]:
-              if not os.path.exists(path):
-                  continue
-              with open(path, "r", encoding="utf-8", errors="ignore") as f:
-                  text = f.read()
+          if ":" in srv_ip_full:
+              new_ip, new_port = srv_ip_full.split(":", 1)
+          else:
+              new_ip, new_port = srv_ip_full, "7777"
 
-              text = text.replace("jcenter()", repos_block)
-              if "mavenCentral()" not in text:
-                  if "repositories {" in text:
-                      text = text.replace("repositories {", "repositories {\n" + repos_block, 1)
-                  elif "allprojects {" in text:
-                      text = text.replace("allprojects {", "allprojects {\n    repositories {\n" + repos_block + "\n    }", 1)
+          new_ip_b = new_ip.encode()
+          new_ip_port_b = f"{new_ip}:{new_port}".encode()
 
-              if path.endswith("build.gradle"):
-                  text = re.sub(r'compileSdkVersion\s+\d+', 'compileSdkVersion 30', text)
-                  text = re.sub(r'compileSdk\s+\d+', 'compileSdk 30', text)
-                  text = re.sub(r'buildToolsVersion\s+[\'"][^\'"]+[\'"]', 'buildToolsVersion "30.0.2"', text)
-                  text = re.sub(r'targetSdkVersion\s+\d+', 'targetSdkVersion 30', text)
-                  text = re.sub(r'targetSdk\s+\d+', 'targetSdk 30', text)
-                  text = re.sub(r'minSdkVersion\s+\d+', 'minSdkVersion 21', text)
-                  text = re.sub(r'minSdk\s+\d+', 'minSdk 21', text)
+          # 1. Manifest: versionName и жёстко заданный label
+          manifest = "out/AndroidManifest.xml"
+          if os.path.exists(manifest):
+              t = open(manifest, encoding="utf-8", errors="ignore").read()
+              t = re.sub(r'android:versionName="[^"]*"', f'android:versionName="{version}"', t)
+              def repl_label(m):
+                  val = m.group(1)
+                  if val.startswith("@"):
+                      return m.group(0)
+                  return f'android:label="{app_name}"'
+              t = re.sub(r'android:label="([^"]*)"', repl_label, t)
+              open(manifest, "w", encoding="utf-8").write(t)
 
-              with open(path, "w", encoding="utf-8") as f:
-                  f.write(text)
-
-          gradle_props = "gradle.properties"
-          if os.path.exists(gradle_props):
-              with open(gradle_props, "r", encoding="utf-8", errors="ignore") as f:
-                  props = f.read()
-              props = re.sub(r'android\.useDeprecatedNdk=.*', 'android.useDeprecatedNdk=false', props)
-              if "android.useAndroidX" not in props:
-                  props += "\nandroid.useAndroidX=true\nandroid.enableJetifier=true\n"
-              props = re.sub(r'android\.overridePathCheck=.*', 'android.overridePathCheck=false', props)
-              with open(gradle_props, "w", encoding="utf-8") as f:
-                  f.write(props)
-
-          app_gradle = "app/build.gradle"
-          if os.path.exists(app_gradle):
-              with open(app_gradle, "r", encoding="utf-8", errors="ignore") as f:
-                  lines = f.readlines()
-
-              new_lines = []
-              replaced = False
-              for line in lines:
-                  if ("smarteist" in line.lower() and "autoimageslider" in line.lower()) or ("com.github" in line.lower() and "autoimageslider" in line.lower()):
-                      if not replaced:
-                          new_lines.append('    implementation project(":autoimageslider")\n')
-                          replaced = True
-                  else:
-                      new_lines.append(line)
-
-              text = "".join(new_lines)
-              text = re.sub(r'moduleName\s+["\'][^"\']+["\']', '', text)
-
-              version = os.environ.get("INPUT_VERSION", "16.92")
-              text = re.sub(r'versionName\s+["\'][^"\']*["\']', f'versionName "{version}"', text)
-
-              with open(app_gradle, "w", encoding="utf-8") as f:
-                  f.write(text)
-
-          strings_path = "app/src/main/res/values/strings.xml"
-          if os.path.exists(strings_path):
-              with open(strings_path, "r", encoding="utf-8", errors="ignore") as f:
-                  text = f.read()
-              app_name = os.environ.get("INPUT_APP_NAME", "XIRO DECOMPILER")
-              if re.search(r'<string\s+name="app_name"[^>]*>.*?</string>', text, re.S):
-                  text = re.sub(
-                      r'(<string\s+name="app_name"[^>]*>).*?(</string>)',
-                      rf'\1{app_name}\2',
-                      text,
-                      flags=re.S
-                  )
+          # 2. strings.xml: app_name
+          sp = "out/res/values/strings.xml"
+          if os.path.exists(sp):
+              t = open(sp, encoding="utf-8", errors="ignore").read()
+              if 'name="app_name"' in t:
+                  t = re.sub(r'(<string name="app_name">).*?(</string>)', rf'\1{app_name}\2', t, flags=re.S)
               else:
-                  text = text.replace("</resources>", f'    <string name="app_name">{app_name}</string>\n</resources>')
-              with open(strings_path, "w", encoding="utf-8") as f:
-                  f.write(text)
+                  t = t.replace('</resources>', f'    <string name="app_name">{app_name}</string>\n</resources>')
+              open(sp, "w", encoding="utf-8").write(t)
 
-          settings_path = "settings.gradle"
-          if os.path.exists(settings_path):
-              with open(settings_path, "r", encoding="utf-8", errors="ignore") as f:
-                  s = f.read()
-              s = re.sub(r"include\s+['\"]:autoimageslider['\"]\s*", "", s)
-              if ":autoimageslider" not in s:
-                  s += "\ninclude ':autoimageslider'\n"
-              with open(settings_path, "w", encoding="utf-8") as f:
-                  f.write(s)
-          PYEOF
+          # 3. Патч libplugin.so
+          def safe_replace(data, start, end, new_bytes):
+              old_len = end - start
+              if len(new_bytes) > old_len:
+                  extra = len(new_bytes) - old_len
+                  if data[end:end+extra] == b'\x00' * extra:
+                      return data[:start] + new_bytes + data[end+extra:]
+                  return None
+              padded = new_bytes + b'\x00' * (old_len - len(new_bytes))
+              return data[:start] + padded + data[end:]
+
+          ip_port_re = re.compile(rb'\b\d{1,3}(?:\.\d{1,3}){3}:\d{2,5}\b')
+          ip_only_re = re.compile(rb'\b\d{1,3}(?:\.\d{1,3}){3}\b')
+
+          so_files = glob.glob("out/lib/**/*.so", recursive=True)
+          patched_any = False
+
+          for so in so_files:
+              if "libplugin.so" in os.path.basename(so):
+                  data = open(so, "rb").read()
+                  matches = list(ip_port_re.finditer(data))
+                  print(f"[{so}] IP:port matches: {[m.group(0).decode(errors='ignore') for m in matches]}")
+                  if matches:
+                      for m in reversed(matches):
+                          res = safe_replace(data, m.start(), m.end(), new_ip_port_b)
+                          if res is None:
+                              print(f"ERROR: Новый IP:port '{new_ip}:{new_port}' длиннее старого '{m.group(0).decode()}' в {so}")
+                              raise SystemExit(1)
+                          data = res
+                          patched_any = True
+                          print(f"Patched {so}: {m.group(0).decode()} -> {new_ip}:{new_port}")
+                  else:
+                      ip_matches = list(ip_only_re.finditer(data))
+                      print(f"[{so}] IP-only matches: {[m.group(0).decode(errors='ignore') for m in ip_matches]}")
+                      if ip_matches:
+                          for m in reversed(ip_matches):
+                              res = safe_replace(data, m.start(), m.end(), new_ip_b)
+                              if res is None:
+                                  print(f"ERROR: Новый IP '{new_ip}' длиннее старого '{m.group(0).decode()}' в {so}")
+                                  raise SystemExit(1)
+                              data = res
+                              patched_any = True
+                              print(f"Patched IP in {so}: {m.group(0).decode()} -> {new_ip}")
+                      else:
+                          strs = re.findall(rb'[ -~]{4,}', data)
+                          candidates = [s.decode(errors='ignore') for s in strs if re.search(r'\d+\.\d+', s.decode(errors='ignore'))]
+                          print("Кандидаты строк в .so:", candidates[:20])
+                  open(so, "wb").write(data)
+
+          if not patched_any:
+              print("WARNING: IP не был найден в открытом виде в libplugin.so (возможно, зашифрован)")
+
+          # 4. Дополнительно патчим json/xml/txt/ini/cfg
+          for root, dirs, files in os.walk("out"):
+              for fn in files:
+                  if fn.endswith((".json", ".xml", ".txt", ".ini", ".cfg")):
+                      p = os.path.join(root, fn)
+                      try:
+                          t = open(p, "r", encoding="utf-8", errors="ignore").read()
+                          orig = t
+                          t = re.sub(r'\b\d{1,3}(?:\.\d{1,3}){3}:\d{2,5}\b', f"{new_ip}:{new_port}", t)
+                          if t != orig:
+                              open(p, "w", encoding="utf-8").write(t)
+                              print(f"Patched config: {p}")
+                      except Exception:
+                          pass
+          PY
         env:
           INPUT_VERSION: ${{ github.event.inputs.version }}
           INPUT_APP_NAME: ${{ github.event.inputs.server_name }}
+          INPUT_SRV_IP: ${{ github.event.inputs.srv_ip }}
 
-      - name: Download AutoImageSlider source
+      - name: Build and sign APK
         run: |
-          cd "$PROJECT_DIR"
-          rm -rf temp_slider autoimageslider
-
-          python3 - <<'PYEOF'
-          import urllib.request, zipfile, io, os, shutil, json
-
-          def download_and_extract(url):
-              print("Trying:", url)
-              req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-              try:
-                  with urllib.request.urlopen(req, timeout=60) as resp:
-                      data = resp.read()
-              except Exception as e:
-                  print("Download failed:", e)
-                  return False
-              try:
-                  zf = zipfile.ZipFile(io.BytesIO(data))
-              except Exception as e:
-                  print("Invalid zip:", e)
-                  return False
-
-              if os.path.exists("temp_slider"):
-                  shutil.rmtree("temp_slider")
-              os.makedirs("temp_slider")
-              zf.extractall("temp_slider")
-
-              candidates = []
-              for root, dirs, files in os.walk("temp_slider"):
-                  if "build.gradle" in files or "build.gradle.kts" in files:
-                      gpath = os.path.join(root, "build.gradle" if "build.gradle" in files else "build.gradle.kts")
-                      try:
-                          txt = open(gpath, encoding="utf-8", errors="ignore").read()
-                      except Exception:
-                          continue
-                      if "com.android.library" in txt:
-                          has_smarteist = False
-                          for r2, d2, f2 in os.walk(root):
-                              for fn in f2:
-                                  if fn.endswith((".java", ".kt")):
-                                      joined = os.path.join(r2, fn).replace("\\", "/")
-                                      if "com/smarteist/autoimageslider" in joined:
-                                          has_smarteist = True
-                                          break
-                              if has_smarteist:
-                                  break
-                          candidates.append((root, has_smarteist))
-
-              if not candidates:
-                  print("Library module not found in archive")
-                  return False
-
-              candidates.sort(key=lambda x: (not x[1], "library" not in x[0].lower()))
-              mod_dir = candidates[0][0]
-              print("Selected module:", mod_dir, "has_smarteist:", candidates[0][1])
-              if os.path.exists("autoimageslider"):
-                  shutil.rmtree("autoimageslider")
-              shutil.copytree(mod_dir, "autoimageslider")
-              return True
-
-          urls = [
-              "https://github.com/smarteist/AutoImageSlider/archive/refs/heads/master.zip",
-              "https://github.com/smarteist/AutoImageSlider/archive/refs/heads/main.zip",
-              "https://github.com/denzcoskun/AutoImageSlider/archive/refs/heads/master.zip",
-              "https://github.com/TutorialsAndroid/AutoImageSlider/archive/refs/heads/master.zip",
-          ]
-
-          success = False
-          for u in urls:
-              if download_and_extract(u):
-                  success = True
-                  break
-
-          if not success:
-              print("Searching GitHub API for AutoImageSlider forks...")
-              api_url = "https://api.github.com/search/repositories?q=AutoImageSlider+in:name&sort=stars&order=desc&per_page=30"
-              req = urllib.request.Request(api_url, headers={
-                  "User-Agent": "Mozilla/5.0",
-                  "Authorization": f"token {os.environ.get('GH_TOKEN', '')}"
-              })
-              try:
-                  data = json.loads(urllib.request.urlopen(req, timeout=60).read())
-              except Exception as e:
-                  print("API search failed:", e)
-                  data = {"items": []}
-
-              for item in data.get("items", []):
-                  full = item.get("full_name")
-                  if not full:
-                      continue
-                  for branch in ["master", "main"]:
-                      u = f"https://github.com/{full}/archive/refs/heads/{branch}.zip"
-                      if download_and_extract(u):
-                          success = True
-                          break
-                  if success:
-                      break
-
-          if not success:
-              raise Exception("Не удалось скачать исходники AutoImageSlider")
-          PYEOF
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Configure AutoImageSlider module
-        run: |
-          cd "$PROJECT_DIR"
-          rm -f autoimageslider/build.gradle.kts
-          rm -f autoimageslider/settings.gradle autoimageslider/settings.gradle.kts
-
-          python3 - <<'PYEOF'
-          import os, re
-
-          os.makedirs("autoimageslider/src/main/res/values", exist_ok=True)
-          attrs_path = "autoimageslider/src/main/res/values/attrs.xml"
-          attrs_content = '''<?xml version="1.0" encoding="utf-8"?>
-          <resources>
-              <declare-styleable name="SliderLayout">
-                  <attr name="sliderIndicatorEnabled" format="boolean"/>
-                  <attr name="sliderIndicatorGravity" format="integer"/>
-                  <attr name="sliderIndicatorMarginBottom" format="dimension"/>
-                  <attr name="sliderIndicatorOrientation" format="integer"/>
-                  <attr name="sliderIndicatorPadding" format="dimension"/>
-                  <attr name="sliderIndicatorRadius" format="dimension"/>
-                  <attr name="sliderIndicatorMargin" format="dimension"/>
-                  <attr name="sliderIndicatorSelectedColor" format="color"/>
-                  <attr name="sliderIndicatorUnselectedColor" format="color"/>
-                  <attr name="sliderScrollTimeInSec" format="integer"/>
-                  <attr name="sliderAutoCycleDirection" format="integer"/>
-                  <attr name="sliderAutoCycleEnabled" format="boolean"/>
-                  <attr name="sliderStartAutoCycle" format="boolean"/>
-                  <attr name="sliderImageRadius" format="dimension"/>
-              </declare-styleable>
-          </resources>
-          '''
-          existing_attrs = ""
-          if os.path.exists(attrs_path):
-              existing_attrs = open(attrs_path, encoding="utf-8", errors="ignore").read()
-          if "sliderIndicatorEnabled" not in existing_attrs:
-              with open(attrs_path, "w", encoding="utf-8") as f:
-                  f.write(attrs_content)
-
-          manifest_path = "autoimageslider/src/main/AndroidManifest.xml"
-          manifest_content = '<?xml version="1.0" encoding="utf-8"?>\n<manifest package="com.smarteist.autoimageslider" />\n'
-          if not os.path.exists(manifest_path):
-              with open(manifest_path, "w", encoding="utf-8") as f:
-                  f.write(manifest_content)
-          else:
-              with open(manifest_path, "r", encoding="utf-8", errors="ignore") as f:
-                  t = f.read()
-              if "package=" not in t:
-                  t = re.sub(r'<manifest', '<manifest package="com.smarteist.autoimageslider"', t, count=1)
-              with open(manifest_path, "w", encoding="utf-8") as f:
-                  f.write(t)
-
-          gradle_path = "autoimageslider/build.gradle"
-          gradle_content = '''apply plugin: 'com.android.library'
-
-          android {
-              compileSdkVersion 30
-              buildToolsVersion "30.0.2"
-
-              defaultConfig {
-                  minSdkVersion 21
-                  targetSdkVersion 30
-                  versionCode 1
-                  versionName "1.0"
-              }
-
-              buildTypes {
-                  release {
-                      minifyEnabled false
-                      proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-                  }
-              }
-
-              compileOptions {
-                  sourceCompatibility JavaVersion.VERSION_1_8
-                  targetCompatibility JavaVersion.VERSION_1_8
-              }
-          }
-
-          dependencies {
-              implementation 'androidx.appcompat:appcompat:1.2.0'
-              implementation 'androidx.constraintlayout:constraintlayout:2.0.4'
-              implementation 'com.google.android.material:material:1.2.1'
-              implementation 'androidx.cardview:cardview:1.0.0'
-              implementation 'androidx.viewpager2:viewpager2:1.0.0'
-          }
-          '''
-          with open(gradle_path, "w", encoding="utf-8") as f:
-              f.write(gradle_content)
-          PYEOF
-
-      - name: Build APK
-        run: |
-          cd "$PROJECT_DIR"
-          set +e
-          ./gradlew assembleDebug --no-daemon --console=plain --stacktrace > /tmp/gradle_build.log 2>&1
-          RC=$?
-          echo "========== GRADLE FAILURE BLOCK =========="
-          awk '/FAILURE:/,/BUILD FAILED/' /tmp/gradle_build.log || true
-          echo "========== END FAILURE BLOCK =========="
-          if [ $RC -ne 0 ]; then
-            tail -n 60 /tmp/gradle_build.log
-          fi
-          exit $RC
-
-      - name: Find APK
-        id: find_apk
-        run: |
-          APK_PATH=$(find android_project -path "*/outputs/apk/*/*.apk" | head -1)
-          echo "Найден APK: $APK_PATH"
-          echo "apk_path=$APK_PATH" >> $GITHUB_OUTPUT
+          java -jar apktool.jar b out -o unsigned.apk
+          java -jar signer.jar -a unsigned.apk --allowResign -o signed
+          cp signed/*-signed.apk Xiro_${{ github.event.inputs.version }}.apk
+          ls -lh Xiro_${{ github.event.inputs.version }}.apk
 
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
-          files: ${{ steps.find_apk.outputs.apk_path }}
+          files: Xiro_${{ github.event.inputs.version }}.apk
           tag_name: v${{ github.event.inputs.version }}-${{ github.run_number }}
           name: ${{ github.event.inputs.server_name }} v${{ github.event.inputs.version }}
         env:
@@ -412,8 +184,8 @@ jobs:
 
       - name: Notify Bot
         run: |
-          APK_NAME=$(basename "${{ steps.find_apk.outputs.apk_path }}")
-          APK_URL="https://github.com/${{ github.repository }}/releases/download/v${{ github.event.inputs.version }}-${{ github.run_number }}/$APK_NAME"
+          NAME="Xiro_${{ github.event.inputs.version }}.apk"
+          URL="https://github.com/${{ github.repository }}/releases/download/v${{ github.event.inputs.version }}-${{ github.run_number }}/$NAME"
           curl -sS -X POST https://xiro-decompiler.onrender.com/api/apk_ready \
             -H "Content-Type: application/json" \
-            -d "{\"user_id\": ${{ github.event.inputs.chat_id }}, \"apk_url\": \"$APK_URL\"}" || true
+            -d "{\"user_id\": ${{ github.event.inputs.chat_id }}, \"apk_url\": \"$URL\"}" || true
