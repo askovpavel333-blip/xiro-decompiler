@@ -48,15 +48,15 @@ jobs:
 
           JNI_SRC=$(find src_tmp -maxdepth 3 -type d -iname "Jni*source*" | head -1)
           if [ -z "$JNI_SRC" ]; then
-            HOOKS=$(find src_tmp -iname "hooks.cpp" | head -1)
-            JNI_SRC=$(dirname "$(dirname "$HOOKS")")
+            HOOKS=$(find src_tmp -iname "client_config.h" -o -iname "hooks.cpp" | head -1)
+            JNI_SRC=$(dirname "$(dirname "$(dirname "$HOOKS")")")
           fi
           echo "JNI_SRC=$JNI_SRC"
           rm -rf jni_src
           cp -r "$JNI_SRC" ./jni_src
-          find ./jni_src -maxdepth 4 -type f | head -50
+          find ./jni_src -maxdepth 5 -type f | head -80
 
-      - name: Patch hooks.cpp (IP and port)
+      - name: Patch client_config.h (IP, port, server name)
         run: |
           python3 - <<'PY'
           import os, re
@@ -67,105 +67,108 @@ jobs:
           else:
               new_ip, new_port = srv, "7777"
 
-          hooks_files = []
+          app_name = os.environ["INPUT_APP_NAME"]
+          print(f"New IP: {new_ip}, New port: {new_port}, Name: {app_name}")
+
+          found = []
           for root, dirs, files in os.walk("jni_src"):
               for fn in files:
-                  if fn.lower() == "hooks.cpp":
-                      hooks_files.append(os.path.join(root, fn))
+                  if fn.lower() == "client_config.h":
+                      found.append(os.path.join(root, fn))
 
-          print("Found hooks.cpp:", hooks_files)
-          if not hooks_files:
-              raise SystemExit("hooks.cpp not found!")
+          print("Found client_config.h:", found)
+          if not found:
+              raise SystemExit("client_config.h not found!")
 
-          patched_any = False
-          for hf in hooks_files:
-              with open(hf, "r", encoding="utf-8", errors="ignore") as f:
-                  lines = f.readlines()
+          for path in found:
+              with open(path, "r", encoding="utf-8", errors="ignore") as f:
+                  text = f.read()
 
-              new_lines = []
-              for idx, line in enumerate(lines):
-                  orig = line
+              orig = text
 
-                  # 1) IP:port в кавычках
-                  line = re.sub(r'(["\'])(?:\d{1,3}\.){3}\d{1,3}:\d{2,5}\1', f'"{new_ip}:{new_port}"', line)
+              # 1) OverrideServerList = false; ForceServerEndpoint = true;
+              text = re.sub(r'(OverrideServerList\s*=\s*)(?:true|false)(\s*;)', r'\1false\2', text)
+              text = re.sub(r'(ForceServerEndpoint\s*=\s*)(?:true|false)(\s*;)', r'\1true\2', text)
 
-                  # 2) IPv4 в кавычках
-                  def repl_ip(m):
-                      quote, ip = m.group(1), m.group(2)
-                      if ip in ("0.0.0.0", "255.255.255.255"):
-                          return m.group(0)
-                      if ip == "127.0.0.1":
-                          if re.search(r'server|game|host|connect|addr|remote|ip', orig, re.I) and not re.search(r'local|bind', orig, re.I):
-                              return f'{quote}{new_ip}{quote}'
-                          return m.group(0)
-                      return f'{quote}{new_ip}{quote}'
+              # 2) ServerHost[] = "ip";
+              text = re.sub(r'(ServerHost\[\]\s*=\s*")[^"]*(")', rf'\1{new_ip}\2', text)
 
-                  line = re.sub(r'(["\'])((?:\d{1,3}\.){3}\d{1,3})\1', repl_ip, line)
+              # 3) ServerPort = port;
+              text = re.sub(r'(ServerPort\s*=\s*)[^;]+(\s*;)', rf'\1{new_port}\2', text)
 
-                  # 3) Переменные/дефайны порта
-                  line = re.sub(r'(\b(?:server_?)?port\b\s*=\s*)\d+', rf'\g<1>{new_port}', line, flags=re.I)
-                  line = re.sub(r'(#define\s+\w*PORT\w*\s+)\d+', rf'\g<1>{new_port}', line, flags=re.I)
-                  line = re.sub(r'(htons\s*\(\s*)\d+(\s*\))', rf'\g<1>{new_port}\g<2>', line)
+              # 4) ServerName[] = "NAME...";
+              text = re.sub(r'(ServerName\[\]\s*=\s*")[^"]*(")', rf'\1{app_name}\2', text)
 
-                  # 4) Если в строке есть IP, подменяем рядом стоящий порт 4-5 цифр
-                  if new_ip in line or re.search(r'(["\'])(?:\d{1,3}\.){3}\d{1,3}\1', orig):
-                      if not line.lstrip().startswith("//"):
-                          line = re.sub(
-                              r'\b([1-9]\d{3,4})\b',
-                              lambda m: new_port if 1000 <= int(m.group(1)) <= 65535 else m.group(1),
-                              line
-                          )
+              with open(path, "w", encoding="utf-8") as f:
+                  f.write(text)
 
-                  if line != orig:
-                      print(f"PATCHED {hf}:{idx+1}:\n  OLD: {orig.strip()}\n  NEW: {line.strip()}")
-                      patched_any = True
-
-                  new_lines.append(line)
-
-              with open(hf, "w", encoding="utf-8") as f:
-                  f.writelines(new_lines)
-
-          if not patched_any:
-              for hf in hooks_files:
-                  print("=== Lines with IP/port in", hf, "===")
-                  with open(hf, encoding="utf-8", errors="ignore") as f:
-                      for i, l in enumerate(f, 1):
-                          if re.search(r'\d+\.\d+|port|host|server', l, re.I):
-                              print(f"{i}: {l.strip()}")
+              print(f"=== Patched {path} ===")
+              print(text)
+              if text == orig:
+                  print("WARNING: Ничего не изменилось, проверьте формат файла!")
           PY
         env:
           INPUT_SRV_IP: ${{ github.event.inputs.srv_ip }}
+          INPUT_APP_NAME: ${{ github.event.inputs.server_name }}
 
-      - name: Compile libplugin.so via Android NDK
+      - name: Compile libplugin.so via NDK (C++17)
         run: |
-          NDK_DIR=$(ls -d $ANDROID_SDK_ROOT/ndk/* 2>/dev/null | sort -V | tail -1)
+          NDK_DIR=$(ls -d "$ANDROID_SDK_ROOT"/ndk/* 2>/dev/null | sort -V | tail -1)
           if [ -z "$NDK_DIR" ]; then
-            SDKMANAGER=$(find $ANDROID_SDK_ROOT -name sdkmanager | head -1)
-            (yes || true) | $SDKMANAGER "ndk;25.2.9519653" >/dev/null 2>&1 || true
-            NDK_DIR=$ANDROID_SDK_ROOT/ndk/25.2.9519653
+            SDKMANAGER=$(find "$ANDROID_SDK_ROOT" -name sdkmanager | head -1)
+            (yes || true) | "$SDKMANAGER" "ndk;25.2.9519653" >/dev/null 2>&1 || true
+            NDK_DIR="$ANDROID_SDK_ROOT/ndk/25.2.9519653"
           fi
-          echo "NDK_DIR=$NDK_DIR"
+          echo "Using NDK: $NDK_DIR"
           export ANDROID_NDK_HOME="$NDK_DIR"
           export NDK_HOME="$NDK_DIR"
+          export PATH="$NDK_DIR:$PATH"
 
           MK=$(find jni_src -name "Android.mk" | head -1)
           if [ -z "$MK" ]; then
-            echo "Android.mk not found!"; find jni_src -maxdepth 4 -type f; exit 1
+            echo "Android.mk not found!"; find jni_src -type f; exit 1
           fi
           MK=$(readlink -f "$MK")
           MK_DIR=$(dirname "$MK")
-
           APP_MK=$(find jni_src -name "Application.mk" | head -1)
           if [ -n "$APP_MK" ]; then
             APP_MK=$(readlink -f "$APP_MK")
-            sed -i 's/gnustl_static/c++_static/g; s/gnustl_shared/c++_static/g; s/stlport_static/c++_static/g; s/stlport_shared/c++_static/g' "$APP_MK"
-            sed -i '/NDK_TOOLCHAIN_VERSION/d' "$APP_MK"
-            grep -q "^APP_ABI" "$APP_MK" && sed -i 's/^APP_ABI.*/APP_ABI := arm64-v8a/' "$APP_MK" || echo "APP_ABI := arm64-v8a" >> "$APP_MK"
-            grep -q "^APP_PLATFORM" "$APP_MK" && sed -i 's/^APP_PLATFORM.*/APP_PLATFORM := android-21/' "$APP_MK" || echo "APP_PLATFORM := android-21" >> "$APP_MK"
           else
             APP_MK="$MK_DIR/Application.mk"
-            printf "APP_ABI := arm64-v8a\nAPP_PLATFORM := android-21\nAPP_STL := c++_static\n" > "$APP_MK"
-            APP_MK=$(readlink -f "$APP_MK")
+          fi
+
+          python3 - <<PY
+          import os
+          p = "$APP_MK"
+          lines = []
+          if os.path.exists(p):
+              lines = open(p, encoding="utf-8", errors="ignore").read().splitlines()
+          out = []
+          has_abi = has_platform = has_stl = has_cppflags = False
+          for l in lines:
+              if l.strip().startswith("APP_ABI"):
+                  out.append("APP_ABI := arm64-v8a"); has_abi = True
+              elif l.strip().startswith("APP_PLATFORM"):
+                  out.append("APP_PLATFORM := android-21"); has_platform = True
+              elif l.strip().startswith("APP_STL"):
+                  out.append("APP_STL := c++_static"); has_stl = True
+              elif l.strip().startswith("APP_CPPFLAGS"):
+                  out.append("APP_CPPFLAGS := -std=c++17 -fexceptions -frtti"); has_cppflags = True
+              elif "NDK_TOOLCHAIN_VERSION" in l or "gnustl" in l or "stlport" in l:
+                  continue
+              else:
+                  out.append(l)
+          if not has_abi: out.append("APP_ABI := arm64-v8a")
+          if not has_platform: out.append("APP_PLATFORM := android-21")
+          if not has_stl: out.append("APP_STL := c++_static")
+          if not has_cppflags: out.append("APP_CPPFLAGS := -std=c++17 -fexceptions -frtti")
+          open(p, "w", encoding="utf-8").write("\n".join(out) + "\n")
+          print("Application.mk:\n" + open(p).read())
+          PY
+
+          sed -i 's/-std=[^ ]*//g' "$MK"
+          if ! grep -q "std=c++17" "$MK"; then
+            sed -i '/include \$(CLEAR_VARS)/a LOCAL_CPPFLAGS += -std=c++17 -fexceptions -frtti' "$MK"
           fi
 
           cd "$MK_DIR"
@@ -193,14 +196,12 @@ jobs:
       - name: Decode APK and replace libplugin.so + patch manifest/strings
         run: |
           java -jar apktool.jar d base.apk -o out -f
-
           mkdir -p out/lib/arm64-v8a
           cp libplugin_arm64.so out/lib/arm64-v8a/libplugin.so
           ls -lh out/lib/arm64-v8a/libplugin.so
 
           python3 - <<'PY'
           import os, re
-
           version = os.environ["INPUT_VERSION"]
           app_name = os.environ["INPUT_APP_NAME"]
 
