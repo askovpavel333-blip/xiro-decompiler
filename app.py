@@ -7,7 +7,6 @@ import io
 import json
 import os
 import threading
-import random
 import uuid
 import zipfile
 import subprocess
@@ -19,24 +18,21 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from capstone import Cs, CS_ARCH_X86, CS_MODE_64
 
-# --- НАСТРОЙКИ ---
 TOKEN = "8973057272:AAFrtVaf3sOpatMwFyAKsVNgDd4WcGs1uWM"
 WEBAPP_URL = os.environ.get("WEBAPP_URL", "https://xiro-decompiler.onrender.com")
 ADMIN_ID = 123456789
 ADMIN_USERNAME = "@Xiro_Love"
 HOST_USER_ID = "srv-dceru729lscs73erlhjg"
-GITHUB_TOKEN = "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"
+GITHUB_TOKEN = "8973057272:AAFrtVaf3sOpatMwFyAKsVNgDd4WcGs1uWM"
 GITHUB_REPO = "askovpavel333-blip/xiro-decompiler"
 TEMP_DIR = "./temp_uploads"
 MAX_SIZE = 100 * 1024 * 1024
 
-# --- ИНИЦИАЛИЗАЦИЯ ---
 bot = telebot.TeleBot(TOKEN)
 app = FastAPI()
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 os.makedirs(TEMP_DIR, exist_ok=True)
 
-# --- МОДЕЛИ ДАННЫХ ---
 class FTPCheck(BaseModel):
     ip: str
     login: str
@@ -276,27 +272,37 @@ def process_build_request(data: BuildRequest):
             "Authorization": f"Bearer {GITHUB_TOKEN}",
             "Accept": "application/vnd.github.v3+json"
         }
+
+        # servers.json в нескольких форматах (лишние поля игнорируются парсером)
+        servers_list = [{
+            "name": data.srv_name,
+            "hostname": data.srv_name,
+            "title": data.srv_name,
+            "ip": srv_ip_clean,
+            "address": srv_ip_clean,
+            "host": srv_ip_clean,
+            "port": int(srv_port)
+        }]
+        
         gist_data = {
             "description": f"Config for {data.srv_name}",
             "public": True,
             "files": {
-                "settings.json": {
-                    "content": json.dumps({
-                        "ip": srv_ip_clean, "port": int(srv_port),
-                        "theme": data.theme, "money": data.bonus_money,
-                        "donate": data.bonus_donate, "level": data.bonus_level,
-                        "app_name": data.srv_name, "version": "16.92"
-                    })
-                }
+                "servers.json": {"content": json.dumps(servers_list, ensure_ascii=False)},
+                "settings.json": {"content": json.dumps({
+                    "ip": srv_ip_clean, "port": int(srv_port),
+                    "theme": data.theme, "money": data.bonus_money,
+                    "donate": data.bonus_donate, "level": data.bonus_level,
+                    "app_name": data.srv_name, "version": "16.92"
+                }, ensure_ascii=False)}
             }
         }
         
         gist_resp = requests.post("https://api.github.com/gists", headers=gh_headers, json=gist_data)
         if gist_resp.status_code != 201:
             raise Exception(f"Ошибка Gist: {gist_resp.text}")
-        gist_url = gist_resp.json()['files']['settings.json']['raw_url']
+        servers_url = gist_resp.json()['files']['servers.json']['raw_url']
         
-        # ВАЖНО: передаём srv_ip, который обязателен в build.yml
         gh_data = {
             "ref": "main",
             "inputs": {
@@ -305,7 +311,7 @@ def process_build_request(data: BuildRequest):
                 "version": "16.92",
                 "srv_ip": f"{srv_ip_clean}:{srv_port}",
                 "theme": data.theme,
-                "api_link": gist_url
+                "api_link": servers_url
             }
         }
         gh_resp = requests.post(
@@ -314,8 +320,8 @@ def process_build_request(data: BuildRequest):
         )
         
         if gh_resp.status_code == 204:
-            markup = InlineKeyboardMarkup().add(InlineKeyboardButton("📄 JSON конфиг", url=gist_url))
-            bot.send_message(cid, "🎉 <b>Сборка запущена на GitHub!</b>\n\nAPK версии <b>16.92</b> собирается. Через 1–2 минуты я пришлю ссылку.", reply_markup=markup, parse_mode="HTML")
+            markup = InlineKeyboardMarkup().add(InlineKeyboardButton("📄 servers.json", url=servers_url))
+            bot.send_message(cid, "🎉 <b>Сборка запущена на GitHub!</b>\n\nAPK версии <b>16.92</b> собирается. Через 1–2 минуты пришлю ссылку на скачивание.", reply_markup=markup, parse_mode="HTML")
         else:
             raise Exception(f"Ошибка Action ({gh_resp.status_code}): {gh_resp.text}")
 
