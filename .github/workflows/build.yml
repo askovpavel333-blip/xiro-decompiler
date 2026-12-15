@@ -95,7 +95,6 @@ jobs:
                       if ip in ("0.0.0.0", "255.255.255.255"):
                           return m.group(0)
                       if ip == "127.0.0.1":
-                          # заменяем только если это похоже на адрес сервера/подключения
                           if re.search(r'server|game|host|connect|addr|remote|ip', orig, re.I) and not re.search(r'local|bind', orig, re.I):
                               return f'{quote}{new_ip}{quote}'
                           return m.group(0)
@@ -108,7 +107,7 @@ jobs:
                   line = re.sub(r'(#define\s+\w*PORT\w*\s+)\d+', rf'\g<1>{new_port}', line, flags=re.I)
                   line = re.sub(r'(htons\s*\(\s*)\d+(\s*\))', rf'\g<1>{new_port}\g<2>', line)
 
-                  # 4) Если в строке есть IP (старый или новый), подменяем рядом стоящий 4-5-значный порт
+                  # 4) Если в строке есть IP, подменяем рядом стоящий порт 4-5 цифр
                   if new_ip in line or re.search(r'(["\'])(?:\d{1,3}\.){3}\d{1,3}\1', orig):
                       if not line.lstrip().startswith("//"):
                           line = re.sub(
@@ -153,29 +152,29 @@ jobs:
           if [ -z "$MK" ]; then
             echo "Android.mk not found!"; find jni_src -maxdepth 4 -type f; exit 1
           fi
+          MK=$(readlink -f "$MK")
           MK_DIR=$(dirname "$MK")
-          APP_MK=$(find jni_src -name "Application.mk" | head -1)
 
+          APP_MK=$(find jni_src -name "Application.mk" | head -1)
           if [ -n "$APP_MK" ]; then
+            APP_MK=$(readlink -f "$APP_MK")
             sed -i 's/gnustl_static/c++_static/g; s/gnustl_shared/c++_static/g; s/stlport_static/c++_static/g; s/stlport_shared/c++_static/g' "$APP_MK"
             sed -i '/NDK_TOOLCHAIN_VERSION/d' "$APP_MK"
-            if grep -q "^APP_ABI" "$APP_MK"; then
-              sed -i 's/^APP_ABI.*/APP_ABI := arm64-v8a/' "$APP_MK"
-            else
-              echo "APP_ABI := arm64-v8a" >> "$APP_MK"
-            fi
-            if grep -q "^APP_PLATFORM" "$APP_MK"; then
-              sed -i 's/^APP_PLATFORM.*/APP_PLATFORM := android-21/' "$APP_MK"
-            else
-              echo "APP_PLATFORM := android-21" >> "$APP_MK"
-            fi
+            grep -q "^APP_ABI" "$APP_MK" && sed -i 's/^APP_ABI.*/APP_ABI := arm64-v8a/' "$APP_MK" || echo "APP_ABI := arm64-v8a" >> "$APP_MK"
+            grep -q "^APP_PLATFORM" "$APP_MK" && sed -i 's/^APP_PLATFORM.*/APP_PLATFORM := android-21/' "$APP_MK" || echo "APP_PLATFORM := android-21" >> "$APP_MK"
           else
             APP_MK="$MK_DIR/Application.mk"
             printf "APP_ABI := arm64-v8a\nAPP_PLATFORM := android-21\nAPP_STL := c++_static\n" > "$APP_MK"
+            APP_MK=$(readlink -f "$APP_MK")
           fi
 
           cd "$MK_DIR"
-          "$NDK_DIR/ndk-build" NDK_PROJECT_PATH=. APP_BUILD_SCRIPT=Android.mk NDK_APPLICATION_MK="$APP_MK" APP_ABI=arm64-v8a -j$(nproc)
+          "$NDK_DIR/ndk-build" \
+            NDK_PROJECT_PATH="$MK_DIR" \
+            APP_BUILD_SCRIPT="$MK" \
+            NDK_APPLICATION_MK="$APP_MK" \
+            APP_ABI=arm64-v8a \
+            -j$(nproc)
 
           BUILT_SO=$(find "$MK_DIR" -path "*arm64-v8a*/libplugin.so" | head -1)
           [ -z "$BUILT_SO" ] && BUILT_SO=$(find "$MK_DIR" -name "libplugin.so" | head -1)
@@ -208,7 +207,6 @@ jobs:
           m = "out/AndroidManifest.xml"
           t = open(m, encoding="utf-8", errors="ignore").read()
           t = re.sub(r'android:versionName="[^"]*"', f'android:versionName="{version}"', t)
-          # если label захардкожен строкой
           t = re.sub(r'android:label="(?!@)[^"]*"', f'android:label="{app_name}"', t)
           open(m, "w", encoding="utf-8").write(t)
 
