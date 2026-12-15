@@ -21,7 +21,7 @@ on:
         required: false
         default: 'classic'
       api_link:
-        description: 'JSON конфиг'
+        description: 'JSON servers.json'
         required: false
         default: ''
 
@@ -36,181 +36,45 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Download base APK and JNI source
+      - name: Download base APK
         run: |
           wget --user-agent="Mozilla/5.0" -q -O base.apk "https://www.dropbox.com/scl/fi/q3kglc1yroh5fcpmwez94/base.apk?rlkey=7wysk3qqz227c9hav261kice1&st=858a5y78&dl=1"
           ls -lh base.apk
           unzip -t base.apk >/dev/null || (echo "base.apk invalid"; exit 1)
-
-          wget -q https://github.com/Parad1st/Black-Russia-Source/archive/refs/tags/APK.zip -O source.zip || \
-          wget -q https://github.com/Parad1st/Black-Russia-Source/archive/refs/heads/main.zip -O source.zip
-          unzip -q source.zip -d src_tmp
-
-          JNI_SRC=$(find src_tmp -maxdepth 3 -type d -iname "Jni*source*" | head -1)
-          if [ -z "$JNI_SRC" ]; then
-            HOOKS=$(find src_tmp -iname "client_config.h" -o -iname "hooks.cpp" | head -1)
-            JNI_SRC=$(dirname "$(dirname "$(dirname "$HOOKS")")")
-          fi
-          echo "JNI_SRC=$JNI_SRC"
-          rm -rf jni_src
-          cp -r "$JNI_SRC" ./jni_src
-          find ./jni_src -maxdepth 5 -type f | head -80
-
-      - name: Patch client_config.h (IP, port, server name)
-        run: |
-          python3 - <<'PY'
-          import os, re
-
-          srv = os.environ["INPUT_SRV_IP"].strip()
-          if ":" in srv:
-              new_ip, new_port = srv.split(":", 1)
-          else:
-              new_ip, new_port = srv, "7777"
-
-          app_name = os.environ["INPUT_APP_NAME"]
-          print(f"New IP: {new_ip}, New port: {new_port}, Name: {app_name}")
-
-          found = []
-          for root, dirs, files in os.walk("jni_src"):
-              for fn in files:
-                  if fn.lower() == "client_config.h":
-                      found.append(os.path.join(root, fn))
-
-          print("Found client_config.h:", found)
-          if not found:
-              raise SystemExit("client_config.h not found!")
-
-          for path in found:
-              with open(path, "r", encoding="utf-8", errors="ignore") as f:
-                  text = f.read()
-
-              orig = text
-
-              # 1) OverrideServerList = false; ForceServerEndpoint = true;
-              text = re.sub(r'(OverrideServerList\s*=\s*)(?:true|false)(\s*;)', r'\1false\2', text)
-              text = re.sub(r'(ForceServerEndpoint\s*=\s*)(?:true|false)(\s*;)', r'\1true\2', text)
-
-              # 2) ServerHost[] = "ip";
-              text = re.sub(r'(ServerHost\[\]\s*=\s*")[^"]*(")', rf'\1{new_ip}\2', text)
-
-              # 3) ServerPort = port;
-              text = re.sub(r'(ServerPort\s*=\s*)[^;]+(\s*;)', rf'\1{new_port}\2', text)
-
-              # 4) ServerName[] = "NAME...";
-              text = re.sub(r'(ServerName\[\]\s*=\s*")[^"]*(")', rf'\1{app_name}\2', text)
-
-              with open(path, "w", encoding="utf-8") as f:
-                  f.write(text)
-
-              print(f"=== Patched {path} ===")
-              print(text)
-              if text == orig:
-                  print("WARNING: Ничего не изменилось, проверьте формат файла!")
-          PY
-        env:
-          INPUT_SRV_IP: ${{ github.event.inputs.srv_ip }}
-          INPUT_APP_NAME: ${{ github.event.inputs.server_name }}
-
-      - name: Compile libplugin.so via NDK (C++17)
-        run: |
-          NDK_DIR=$(ls -d "$ANDROID_SDK_ROOT"/ndk/* 2>/dev/null | sort -V | tail -1)
-          if [ -z "$NDK_DIR" ]; then
-            SDKMANAGER=$(find "$ANDROID_SDK_ROOT" -name sdkmanager | head -1)
-            (yes || true) | "$SDKMANAGER" "ndk;25.2.9519653" >/dev/null 2>&1 || true
-            NDK_DIR="$ANDROID_SDK_ROOT/ndk/25.2.9519653"
-          fi
-          echo "Using NDK: $NDK_DIR"
-          export ANDROID_NDK_HOME="$NDK_DIR"
-          export NDK_HOME="$NDK_DIR"
-          export PATH="$NDK_DIR:$PATH"
-
-          MK=$(find jni_src -name "Android.mk" | head -1)
-          if [ -z "$MK" ]; then
-            echo "Android.mk not found!"; find jni_src -type f; exit 1
-          fi
-          MK=$(readlink -f "$MK")
-          MK_DIR=$(dirname "$MK")
-          APP_MK=$(find jni_src -name "Application.mk" | head -1)
-          if [ -n "$APP_MK" ]; then
-            APP_MK=$(readlink -f "$APP_MK")
-          else
-            APP_MK="$MK_DIR/Application.mk"
-          fi
-
-          python3 - <<PY
-          import os
-          p = "$APP_MK"
-          lines = []
-          if os.path.exists(p):
-              lines = open(p, encoding="utf-8", errors="ignore").read().splitlines()
-          out = []
-          has_abi = has_platform = has_stl = has_cppflags = False
-          for l in lines:
-              if l.strip().startswith("APP_ABI"):
-                  out.append("APP_ABI := arm64-v8a"); has_abi = True
-              elif l.strip().startswith("APP_PLATFORM"):
-                  out.append("APP_PLATFORM := android-21"); has_platform = True
-              elif l.strip().startswith("APP_STL"):
-                  out.append("APP_STL := c++_static"); has_stl = True
-              elif l.strip().startswith("APP_CPPFLAGS"):
-                  out.append("APP_CPPFLAGS := -std=c++17 -fexceptions -frtti"); has_cppflags = True
-              elif "NDK_TOOLCHAIN_VERSION" in l or "gnustl" in l or "stlport" in l:
-                  continue
-              else:
-                  out.append(l)
-          if not has_abi: out.append("APP_ABI := arm64-v8a")
-          if not has_platform: out.append("APP_PLATFORM := android-21")
-          if not has_stl: out.append("APP_STL := c++_static")
-          if not has_cppflags: out.append("APP_CPPFLAGS := -std=c++17 -fexceptions -frtti")
-          open(p, "w", encoding="utf-8").write("\n".join(out) + "\n")
-          print("Application.mk:\n" + open(p).read())
-          PY
-
-          sed -i 's/-std=[^ ]*//g' "$MK"
-          if ! grep -q "std=c++17" "$MK"; then
-            sed -i '/include \$(CLEAR_VARS)/a LOCAL_CPPFLAGS += -std=c++17 -fexceptions -frtti' "$MK"
-          fi
-
-          cd "$MK_DIR"
-          "$NDK_DIR/ndk-build" \
-            NDK_PROJECT_PATH="$MK_DIR" \
-            APP_BUILD_SCRIPT="$MK" \
-            NDK_APPLICATION_MK="$APP_MK" \
-            APP_ABI=arm64-v8a \
-            -j$(nproc)
-
-          BUILT_SO=$(find "$MK_DIR" -path "*arm64-v8a*/libplugin.so" | head -1)
-          [ -z "$BUILT_SO" ] && BUILT_SO=$(find "$MK_DIR" -name "libplugin.so" | head -1)
-          echo "BUILT_SO=$BUILT_SO"
-          if [ -z "$BUILT_SO" ]; then
-            echo "libplugin.so not built!"; exit 1
-          fi
-          cp "$BUILT_SO" "$GITHUB_WORKSPACE/libplugin_arm64.so"
-          ls -lh "$GITHUB_WORKSPACE/libplugin_arm64.so"
 
       - name: Download apktool and signer
         run: |
           wget -q https://github.com/iBotPeaches/Apktool/releases/download/v2.9.3/apktool_2.9.3.jar -O apktool.jar
           wget -q https://github.com/patrickfav/uber-apk-signer/releases/download/v1.3.0/uber-apk-signer-1.3.0.jar -O signer.jar
 
-      - name: Decode APK and replace libplugin.so + patch manifest/strings
-        run: |
-          java -jar apktool.jar d base.apk -o out -f
-          mkdir -p out/lib/arm64-v8a
-          cp libplugin_arm64.so out/lib/arm64-v8a/libplugin.so
-          ls -lh out/lib/arm64-v8a/libplugin.so
+      - name: Decode APK
+        run: java -jar apktool.jar d base.apk -o out -f
 
+      - name: Patch manifest, strings and libplugin.so
+        run: |
           python3 - <<'PY'
-          import os, re
+          import os, re, glob, subprocess
+
           version = os.environ["INPUT_VERSION"]
           app_name = os.environ["INPUT_APP_NAME"]
+          srv = os.environ["INPUT_SRV_IP"].strip()
+          api_link = os.environ.get("INPUT_API_LINK", "").strip()
 
+          if ":" in srv:
+              new_ip, new_port = srv.split(":", 1)
+          else:
+              new_ip, new_port = srv, "7777"
+
+          print(f"IP={new_ip}, PORT={new_port}, NAME={app_name}, VER={version}")
+
+          # 1. Manifest
           m = "out/AndroidManifest.xml"
           t = open(m, encoding="utf-8", errors="ignore").read()
           t = re.sub(r'android:versionName="[^"]*"', f'android:versionName="{version}"', t)
           t = re.sub(r'android:label="(?!@)[^"]*"', f'android:label="{app_name}"', t)
           open(m, "w", encoding="utf-8").write(t)
 
+          # 2. strings.xml
           sp = "out/res/values/strings.xml"
           if os.path.exists(sp):
               t = open(sp, encoding="utf-8", errors="ignore").read()
@@ -219,10 +83,89 @@ jobs:
               else:
                   t = t.replace('</resources>', f'    <string name="app_name">{app_name}</string>\n</resources>')
               open(sp, "w", encoding="utf-8").write(t)
+
+          # 3. Короткая ссылка на servers.json
+          short_url = ""
+          if api_link:
+              try:
+                  out = subprocess.check_output(
+                      ["curl", "-s", f"https://is.gd/create.php?format=simple&url={api_link}"],
+                      text=True, timeout=20
+                  ).strip()
+                  if out.startswith("http"):
+                      short_url = out
+                      print("Short URL:", short_url)
+              except Exception as e:
+                  print("Short URL failed:", e)
+
+          # 4. Патч libplugin.so
+          so_files = glob.glob("out/lib/arm64-v8a/libplugin.so") or glob.glob("out/lib/**/libplugin.so", recursive=True)
+          if not so_files:
+              print("libplugin.so not found!")
+              raise SystemExit(1)
+
+          so = so_files[0]
+          data = open(so, "rb").read()
+
+          def safe_replace(buf, start, end, new_b):
+              old_len = end - start
+              diff = len(new_b) - old_len
+              if diff > 0:
+                  if buf[end:end+diff] == b'\x00' * diff:
+                      return buf[:start] + new_b + buf[end+diff:]
+                  return None
+              padded = new_b + b'\x00' * (-diff)
+              return buf[:start] + padded + buf[end:]
+
+          # 4a. URL -> short_url
+          if short_url:
+              url_re = re.compile(rb'https?://[^\x00\s"\']+')
+              urls = list(url_re.finditer(data))
+              print("URLs in .so:", [u.group(0).decode(errors="ignore") for u in urls])
+              for u in reversed(urls):
+                  res = safe_replace(data, u.start(), u.end(), short_url.encode())
+                  if res is not None:
+                      data = res
+                      print(f"Patched URL: {u.group(0).decode(errors='ignore')} -> {short_url}")
+                      break
+                  else:
+                      print(f"Skip URL {u.group(0).decode(errors='ignore')}: new URL too long without null padding")
+
+          # 4b. Публичные IP
+          ip_re = re.compile(rb'(?<!\d)(?:\d{1,3}\.){3}\d{1,3}(?!\d)')
+          new_ip_b = new_ip.encode()
+          for mt in reversed(list(ip_re.finditer(data))):
+              old_s = mt.group(0).decode(errors="ignore")
+              if old_s in ("0.0.0.0", "127.0.0.1", "255.255.255.255"):
+                  continue
+              res = safe_replace(data, mt.start(), mt.end(), new_ip_b)
+              if res is not None:
+                  data = res
+                  print(f"Patched IP: {old_s} -> {new_ip}")
+              else:
+                  print(f"Skip IP {old_s}: new IP longer than old")
+
+          # 4c. Порт строкой (4-5 цифр рядом с IP обычно)
+          new_port_b = new_port.encode()
+          for mt in reversed(list(re.finditer(rb'(?<!\d)([1-9]\d{3,4})(?!\d)', data))):
+              old_port_b = mt.group(1)
+              # не трогаем числа внутри IP
+              prefix = data[max(0, mt.start()-4):mt.start()]
+              if re.search(rb'\d\.\d$', prefix):
+                  continue
+              if len(new_port_b) <= len(old_port_b):
+                  padded = new_port_b + b'\x00' * (len(old_port_b) - len(new_port_b))
+                  data = data[:mt.start(1)] + padded + data[mt.end(1):]
+                  print(f"Patched port: {old_port_b.decode()} -> {new_port}")
+
+          open(so, "wb").write(data)
+          print("libplugin.so patched successfully")
           PY
         env:
           INPUT_VERSION: ${{ github.event.inputs.version }}
           INPUT_APP_NAME: ${{ github.event.inputs.server_name }}
+          INPUT_SRV_IP: ${{ github.event.inputs.srv_ip }}
+          INPUT_API_LINK: ${{ github.event.inputs.api_link }}
 
       - name: Build and sign APK
         run: |
