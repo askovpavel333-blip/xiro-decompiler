@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-TOKEN = os.environ["8973057272:AAFrtVaf3sOpatMwFyAKsVNgDd4WcGs1uWM"]
+TOKEN = os.environ["8973057272:AAEzlTZaTZ4p7-FO8eDzXBQhGXbQ327YxkM"]
 WEBAPP_URL = os.environ.get("WEBAPP_URL", "https://xiro-decompiler.onrender.com")
 ADMIN_USERNAME = "@Xiro_Love"
 HOST_USER_ID = "srv-dceru729lscs73erlhjg"
