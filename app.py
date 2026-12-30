@@ -83,7 +83,7 @@ def send_with_banner(chat_id, text, markup=None):
 def get_main_keyboard():
     markup = ReplyKeyboardMarkup(resize_keyboard=True)
     markup.add(KeyboardButton("💎 Купить проект"))
-    markup.add(KeyboardButton("🛠 Создать проект"), KeyboardButton("🛒 Магазин"))
+    markup.add(KeyboardButton("🛒 Магазин"))
     markup.add(KeyboardButton("⚙️ Pawn Компилятор"), KeyboardButton("👤 Профиль"))
     markup.add(KeyboardButton("🎰 Слоты"), KeyboardButton("🪙 Монетка"), KeyboardButton("🎟 Промо"))
     markup.add(KeyboardButton("ℹ️ Помощь"), KeyboardButton("👨‍💻 Админ"))
@@ -93,7 +93,6 @@ def get_main_inline():
     markup = InlineKeyboardMarkup()
     markup.row(InlineKeyboardButton("💎 Купить проект", web_app=WebAppInfo(url=f"{WEBAPP_URL}?tab=buy")))
     markup.row(
-        InlineKeyboardButton("🛠 Создать проект", callback_data="menu_create_project"),
         InlineKeyboardButton("🛒 Магазин", callback_data="systems_store")
     )
     markup.row(
@@ -117,7 +116,7 @@ def start(message):
     get_user(cid)['username'] = message.from_user.username
     text = (
         "⚡️ <b>XIRO SHOP</b> ⚡️\n\n"
-        "🚀 <i>Соберите свой бесплатный проект прямо в Mini App или купите готовый.</i>\n\n"
+        "🚀 <i>Купите готовый MOD ULTRA прямо в Mini App.</i>\n\n"
         "👇 <b>Выберите действие ниже:</b>"
     )
     send_with_banner(cid, text, get_main_inline())
@@ -135,7 +134,7 @@ def handle_reply_buttons(message):
     if text == "💎 Купить проект":
         kb = InlineKeyboardMarkup().add(InlineKeyboardButton("Открыть магазин", web_app=WebAppInfo(url=f"{WEBAPP_URL}?tab=buy")))
         bot.send_message(cid, "💎 Готовый мод с вашим названием", reply_markup=kb)
-    elif text == "🛠 Создать проект": callback_handler_dummy(cid, "menu_create_project")
+    elif text == "🛠 Создать проект": callback_handler_dummy(cid, "systems_store")  # старая клавиатура
     elif text == "🛒 Магазин": callback_handler_dummy(cid, "systems_store")
     elif text == "⚙️ Pawn Компилятор": callback_handler_dummy(cid, "pawn_compiler")
     elif text == "👤 Профиль": callback_handler_dummy(cid, "profile")
@@ -145,18 +144,15 @@ def handle_reply_buttons(message):
         bot.send_message(cid, "🎟 Введите промокод:")
         get_user(cid)['state'] = "waiting_promo"
     elif text == "ℹ️ Помощь":
-        bot.send_message(cid, "Для сборки используйте кнопку «🚀 Открыть Бесплатный Проект» или Mini App внизу.")
+        bot.send_message(cid, "Нажмите «🛒 Магазин», выберите версию мода и оплатите звёздами.")
     elif text == "👨‍💻 Админ":
         bot.send_message(cid, f"Связь с админом: {ADMIN_USERNAME}")
 
 def callback_handler_dummy(cid, action):
-    if action == "menu_create_project":
-        markup = InlineKeyboardMarkup().add(
-            InlineKeyboardButton("🚀 Открыть Бесплатный Проект", web_app=WebAppInfo(url=f"{WEBAPP_URL}?tab=build"))
-        )
-        bot.send_message(cid, "🛠 <b>Создание проекта</b>\n\nВсе проекты теперь <b>БЕСПЛАТНЫ</b>!\nЗаполните данные в Mini App для сборки.", reply_markup=markup, parse_mode="HTML")
-    elif action == "systems_store":
-        bot.send_message(cid, "🛒 <b>Магазин</b>\nВсе скрипты теперь бесплатны!")
+    if action in ("menu_create_project", "systems_store"):
+        kb = InlineKeyboardMarkup().add(
+            InlineKeyboardButton("MOD ULTRA 2027", web_app=WebAppInfo(url=f"{WEBAPP_URL}?tab=buy")))
+        bot.send_message(cid, "🛒 <b>Магазин</b>", reply_markup=kb, parse_mode="HTML")
     elif action == "pawn_compiler":
         bot.send_message(cid, "⚙️ <b>Pawn Компилятор</b>\nОтправьте мне файл <code>.pwn</code>.", parse_mode="HTML")
         get_user(cid)['state'] = "waiting_pwn_file"

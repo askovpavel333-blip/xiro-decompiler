@@ -78,142 +78,30 @@
 
     <div class="content-wrapper">
         <div class="tabs">
-            <div class="tab" onclick="switchTab('buy', event)">☃️Купить мод ULTRA☃️</div>
-            <div class="tab active" onclick="switchTab('build', event)">Бесплатный проект</div>
+            <div class="tab active" onclick="selectVersion('amx', this)">☃️Купить мод ULTRA AMX☃️</div>
+            <div class="tab" onclick="selectVersion('pwn', this)">🎄Купить мод ULTRA PWN🎄</div>
         </div>
 
-        <div id="tab-buy" class="tab-content">
+        <div id="tab-buy" class="tab-content active">
             <div class="card">
-                <h2>☃️Купить мод ULTRA☃️</h2>
+                <h2 id="buyTitle">☃️Купить мод ULTRA AMX☃️</h2>
                 <div class="info-box">После оплаты бот пришлёт мод с вашим названием и бонусами архивом в этот чат.</div>
+<div class="info-box" id="verInfo"></div>
 <div class="input-group"><label for="b_name">👾Название проекта👾</label><input type="text" id="b_name" value=""></div>
 <div class="input-group"><label for="b_money">💸Деньги на старте💸</label><input type="number" id="b_money" value="0"></div>
-<div class="input-group"><label for="b_donate">??Донат на старте💸</label><input type="number" id="b_donate" value="0"></div>
+<div class="input-group"><label for="b_donate">💸Донат на старте💸</label><input type="number" id="b_donate" value="0"></div>
 <div class="input-group"><label for="b_level">🔥Уровень на старте🔥</label><input type="number" id="b_level" value="1"></div>
 <div class="input-group"><label for="b_site">‼️Сайт или группа‼️</label><input type="text" id="b_site" value=""></div>
                 <button id="buyBtn" class="btn" onclick="buyProject()">☃️Купить☃️</button>
             </div>
         </div>
 
-        <div id="tab-build" class="tab-content active">
-            <div id="build-form">
-                <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 15px;">
-                    <div style="background: rgba(124, 240, 0, 0.15); color: var(--accent); padding: 6px 12px; border-radius: 20px; font-size: 12px; font-weight: bold;">FREE</div>
-                    <h2 style="margin: 0; font-size: 24px;">🎄 Бесплатный проект</h2>
-                </div>
-                <p style="color: var(--text-muted); font-size: 14px; margin-top: 0;">Соберите свой сервер полностью бесплатно. Укажите доступы — остальное бот сделает сам.</p>
-
-                <div class="progress-container" id="progressBars">
-                    <div class="progress-bar active"></div>
-                    <div class="progress-bar"></div>
-                    <div class="progress-bar"></div>
-                    <div class="progress-bar"></div>
-                    <div class="progress-bar"></div>
-                </div>
-
-                <div id="step-1" class="card step-card">
-                    <div class="step-title">Шаг 1 из 5</div>
-                    <h2>FTP-доступ</h2>
-                    <div class="input-group"><label>IP / хост FTP</label><input type="text" id="ftp_ip" placeholder="1.2.3.4" oninput="saveState()"></div>
-                    <div class="input-group"><label>Логин FTP</label><input type="text" id="ftp_login" placeholder="login" oninput="saveState()"></div>
-                    <div class="input-group"><label>Пароль FTP</label><input type="password" id="ftp_pass" placeholder="••••" oninput="saveState()"></div>
-                    <button id="checkFtpBtn" class="btn btn-outline" onclick="checkFTP()">🔌 Проверить FTP</button>
-                    <button class="btn" onclick="nextStep(1)">Далее</button>
-                </div>
-
-                <div id="step-2" class="card step-card" style="display: none;">
-                    <div class="step-title">Шаг 2 из 5</div>
-                    <h2>База данных</h2>
-                    <div class="input-group"><label>Хост БД</label><input type="text" id="db_host" placeholder="db.example.com" oninput="saveState()"></div>
-                    <div class="input-group"><label>Логин БД</label><input type="text" id="db_login" placeholder="root" oninput="saveState()"></div>
-                    <div class="input-group"><label>Пароль БД</label><input type="password" id="db_pass" placeholder="••••" oninput="saveState()"></div>
-                    <div class="input-group"><label>Имя базы данных</label><input type="text" id="db_name" placeholder="my_database" oninput="saveState()"></div>
-                    <button id="checkMysqlBtn" class="btn btn-outline" onclick="checkMySQL()">🔌 Проверить MySQL</button>
-                    <div class="btn-group">
-                        <button class="btn btn-outline" onclick="prevStep(2)" style="flex: 1;">Назад</button>
-                        <button class="btn" onclick="nextStep(2)" style="flex: 2;">Далее</button>
-                    </div>
-                </div>
-
-                <div id="step-3" class="card step-card" style="display: none;">
-                    <div class="step-title">Шаг 3 из 5</div>
-                    <h2>Проект и APK</h2>
-                    <div class="input-group"><label>Название проекта (будет в АРК)</label><input type="text" id="srv_name" placeholder="My Free Server" oninput="saveState()"></div>
-                    <div class="input-group"><label>IP:порт игрового сервера</label><input type="text" id="srv_ip" placeholder="1.2.3.4:7777" oninput="saveState()"></div>
-                    <div class="input-group" style="margin-top: 20px;">
-                        <label>Оформление заставки лаунчера</label>
-                        <div class="theme-grid">
-                            <div class="theme-item active" onclick="selectTheme(this, 'Классическое')"><div class="dot" style="background: #fff;"></div> Классическое</div>
-                            <div class="theme-item" onclick="selectTheme(this, 'Изумруд')"><div class="dot" style="background: #00ff88;"></div> Изумруд</div>
-                            <div class="theme-item" onclick="selectTheme(this, 'Фиолетовое')"><div class="dot" style="background: #9d00ff;"></div> Фиолетовое</div>
-                            <div class="theme-item" onclick="selectTheme(this, 'Закат')"><div class="dot" style="background: #ff8c00;"></div> Закат</div>
-                        </div>
-                    </div>
-                    <div class="btn-group">
-                        <button class="btn btn-outline" onclick="prevStep(3)" style="flex: 1;">Назад</button>
-                        <button class="btn" onclick="nextStep(3)" style="flex: 2;">Далее</button>
-                    </div>
-                </div>
-
-                <div id="step-4" class="card step-card" style="display: none;">
-                    <div class="step-title">Шаг 4 из 5</div>
-                    <h2>Бонусы старта</h2>
-                    <div class="input-group"><label>Деньги</label><input type="number" id="bonus_money" value="0" oninput="saveState()"></div>
-                    <div class="input-group"><label>Донат</label><input type="number" id="bonus_donate" value="0" oninput="saveState()"></div>
-                    <div class="input-group"><label>Уровень</label><input type="number" id="bonus_level" value="1" oninput="saveState()"></div>
-                    <div class="btn-group">
-                        <button class="btn btn-outline" onclick="prevStep(4)" style="flex: 1;">Назад</button>
-                        <button class="btn" onclick="nextStep(4)" style="flex: 2;">Далее</button>
-                    </div>
-                </div>
-
-                <div id="step-5" class="card step-card" style="display: none;">
-                    <div class="step-title">Шаг 5 из 5</div>
-                    <h2>Подтверждение</h2>
-                    <div class="summary-row"><span class="summary-label">FTP</span><span id="sum_ftp">-</span></div>
-                    <div class="summary-row"><span class="summary-label">БД</span><span id="sum_db">-</span></div>
-                    <div class="summary-row"><span class="summary-label">Проект</span><span id="sum_name">-</span></div>
-                    <div class="summary-row"><span class="summary-label">Сервер</span><span id="sum_ip">-</span></div>
-                    <div class="summary-row"><span class="summary-label">Оформление</span><span id="sum_theme">-</span></div>
-                    <div class="summary-row"><span class="summary-label">Бонусы</span><span id="sum_bonus">-</span></div>
-
-                    <div class="btn-group">
-                        <button class="btn btn-outline" onclick="prevStep(5)" style="flex: 1;">Назад</button>
-                        <button id="buildBtn" class="btn" onclick="submitProject()" style="flex: 2;">Создать проект</button>
-                    </div>
-                </div>
-            </div>
-
-            <div id="loading-screen">
-                <div class="circle-progress" id="progress-circle">
-                    <div id="percent-text">1%</div>
-                </div>
-                <h2 style="justify-content: center;">Бот создаёт проект</h2>
-                <p style="color: var(--text-muted); font-size: 14px;">Пожалуйста, не закрывайте окно. Сборка займет пару минут.</p>
-                
-                <div class="step-list">
-                    <div class="step-item active" id="lstep-1"><div class="step-num">1</div><div><b>Проверка данных</b><br><span style="font-size: 12px; color: #888;">FTP, база и параметры</span></div></div>
-                    <div class="step-item" id="lstep-2"><div class="step-num">2</div><div><b>Импорт базы данных</b><br><span style="font-size: 12px; color: #888;">Настройка MySQL</span></div></div>
-                    <div class="step-item" id="lstep-3"><div class="step-num">3</div><div><b>Подготовка мода</b><br><span style="font-size: 12px; color: #888;">Название, деньги, донат</span></div></div>
-                    <div class="step-item" id="lstep-4"><div class="step-num">4</div><div><b>Заливка мода на FTP</b><br><span style="font-size: 12px; color: #888;">Очистка и загрузка файлов</span></div></div>
-                    <div class="step-item" id="lstep-5"><div class="step-num">5</div><div><b>Сборка APK</b><br><span style="font-size: 12px; color: #888;">IP сервера и клиент</span></div></div>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <div class="bottom-nav">
-        <button class="btn" style="flex: 1;" onclick="switchTab('build', {target: document.querySelectorAll('.tab')[1]})">Создать</button>
-        <button class="btn btn-outline" style="flex: 1;" onclick="showToast('У вас пока нет проектов', true)">Мой проект</button>
     </div>
 
     <script>
         const tg = window.Telegram.WebApp;
         tg.expand(); tg.ready();
 
-        let currentStep = 1;
-        let selectedTheme = 'Классическое';
-        
         function showToast(message, isError = false) {
             const toast = document.getElementById('toast');
             toast.innerText = message;
@@ -221,197 +109,29 @@
             setTimeout(() => toast.classList.remove('show'), 3000);
         }
 
-        function saveState() {
-            const state = {
-                step: currentStep,
-                ftp_ip: document.getElementById('ftp_ip').value, ftp_login: document.getElementById('ftp_login').value, ftp_pass: document.getElementById('ftp_pass').value,
-                db_host: document.getElementById('db_host').value, db_login: document.getElementById('db_login').value, db_pass: document.getElementById('db_pass').value, db_name: document.getElementById('db_name').value,
-                srv_name: document.getElementById('srv_name').value, srv_ip: document.getElementById('srv_ip').value, theme: selectedTheme,
-                bonus_money: document.getElementById('bonus_money').value, bonus_donate: document.getElementById('bonus_donate').value, bonus_level: document.getElementById('bonus_level').value
-            };
-            localStorage.setItem('xiro_project_state', JSON.stringify(state));
-        }
-
-        function loadState() {
-            const saved = localStorage.getItem('xiro_project_state');
-            if (!saved) return;
-            try {
-                const s = JSON.parse(saved);
-                document.getElementById('ftp_ip').value = s.ftp_ip || '';
-                document.getElementById('ftp_login').value = s.ftp_login || '';
-                document.getElementById('ftp_pass').value = s.ftp_pass || '';
-                document.getElementById('db_host').value = s.db_host || '';
-                document.getElementById('db_login').value = s.db_login || '';
-                document.getElementById('db_pass').value = s.db_pass || '';
-                document.getElementById('db_name').value = s.db_name || '';
-                document.getElementById('srv_name').value = s.srv_name || '';
-                document.getElementById('srv_ip').value = s.srv_ip || '';
-                document.getElementById('bonus_money').value = s.bonus_money || '0';
-                document.getElementById('bonus_donate').value = s.bonus_donate || '0';
-                document.getElementById('bonus_level').value = s.bonus_level || '1';
-                if(s.theme) {
-                    selectedTheme = s.theme;
-                    document.querySelectorAll('.theme-item').forEach(el => {
-                        if(el.innerText.includes(s.theme)) el.classList.add('active'); else el.classList.remove('active');
-                    });
-                }
-                if (s.step && s.step > 1) {
-                    for(let i=1; i<s.step; i++) { document.getElementById('step-' + i).style.display = 'none'; document.querySelectorAll('.progress-bar')[i].classList.add('active'); }
-                    document.getElementById('step-' + s.step).style.display = 'block';
-                    currentStep = s.step;
-                    if(currentStep === 5) updateSummary();
-                }
-            } catch(e) {}
-        }
-
-        window.onload = loadState;
-
-        function switchTab(tabName, event) {
-            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-            document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
-            event.target.classList.add('active');
-            document.getElementById('tab-' + tabName).classList.add('active');
-        }
-
-        function selectTheme(el, themeName) {
-            document.querySelectorAll('.theme-item').forEach(i => i.classList.remove('active'));
-            el.classList.add('active');
-            selectedTheme = themeName; saveState();
-        }
-
-        function nextStep(step) {
-            if (step === 1 && (!document.getElementById('ftp_ip').value || !document.getElementById('ftp_login').value || !document.getElementById('ftp_pass').value)) return showToast("Заполните все поля FTP!", true);
-            if (step === 2 && (!document.getElementById('db_host').value || !document.getElementById('db_login').value || !document.getElementById('db_pass').value || !document.getElementById('db_name').value)) return showToast("Заполните все поля БД!", true);
-            if (step === 3 && (!document.getElementById('srv_name').value || !document.getElementById('srv_ip').value)) return showToast("Заполните название и IP!", true);
-            document.getElementById('step-' + step).style.display = 'none';
-            document.getElementById('step-' + (step + 1)).style.display = 'block';
-            document.querySelectorAll('.progress-bar')[step].classList.add('active');
-            currentStep++;
-            if (currentStep === 5) updateSummary();
-            saveState();
-        }
-
-        function prevStep(step) {
-            document.getElementById('step-' + step).style.display = 'none';
-            document.getElementById('step-' + (step - 1)).style.display = 'block';
-            document.querySelectorAll('.progress-bar')[step - 2].classList.remove('active');
-            currentStep--; saveState();
-        }
-
-        function updateSummary() {
-            document.getElementById('sum_ftp').innerText = `${document.getElementById('ftp_ip').value} / ${document.getElementById('ftp_login').value}`;
-            document.getElementById('sum_db').innerText = `${document.getElementById('db_host').value} / ${document.getElementById('db_login').value}`;
-            document.getElementById('sum_name').innerText = document.getElementById('srv_name').value;
-            document.getElementById('sum_ip').innerText = document.getElementById('srv_ip').value;
-            document.getElementById('sum_theme').innerText = selectedTheme;
-            document.getElementById('sum_bonus').innerText = `💰 ${document.getElementById('bonus_money').value} · 💎 ${document.getElementById('bonus_donate').value} · LVL ${document.getElementById('bonus_level').value}`;
-        }
-
-        async function checkFTP() {
-            const btn = document.getElementById('checkFtpBtn');
-            btn.innerText = "⏳ Проверка..."; btn.disabled = true;
-            try {
-                const res = await fetch('/api/check_ftp', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ ip: document.getElementById('ftp_ip').value, login: document.getElementById('ftp_login').value, password: document.getElementById('ftp_pass').value }) });
-                const data = await res.json();
-                if (data.success) {
-                    showToast("FTP подключение успешно. Доступы подходят!");
-                    btn.innerText = "✅ FTP Подключен"; btn.style.borderColor = "var(--accent)"; btn.style.color = "var(--accent)";
-                } else {
-                    showToast("Ошибка FTP: " + data.error, true); btn.innerText = "🔌 Проверить FTP"; btn.disabled = false;
-                }
-            } catch(e) { showToast("Ошибка сети", true); btn.innerText = "🔌 Проверить FTP"; btn.disabled = false; }
-        }
-
-        async function checkMySQL() {
-            const btn = document.getElementById('checkMysqlBtn');
-            btn.innerText = "⏳ Проверка..."; btn.disabled = true;
-            try {
-                const res = await fetch('/api/check_mysql', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ host: document.getElementById('db_host').value, login: document.getElementById('db_login').value, password: document.getElementById('db_pass').value, db_name: document.getElementById('db_name').value }) });
-                const data = await res.json();
-                if (data.success) {
-                    showToast("MySQL подключение успешно. Доступы подходят!");
-                    btn.innerText = "✅ MySQL Подключен"; btn.style.borderColor = "var(--accent)"; btn.style.color = "var(--accent)";
-                } else {
-                    showToast("Ошибка MySQL: " + data.error, true); btn.innerText = "🔌 Проверить MySQL"; btn.disabled = false;
-                }
-            } catch(e) { showToast("Ошибка сети", true); btn.innerText = "🔌 Проверить MySQL"; btn.disabled = false; }
-        }
-
-        async function submitProject() {
-            const btn = document.getElementById('buildBtn');
-            btn.disabled = true; btn.innerText = "Отправка...";
-
-            document.getElementById('build-form').style.display = 'none';
-            document.getElementById('loading-screen').style.display = 'block';
-            
-            // Запускаем анимацию сразу
-            animateProgress(); 
-
-            const data = {
-                init_data: tg.initData,
-                ftp_ip: document.getElementById('ftp_ip').value, ftp_login: document.getElementById('ftp_login').value, ftp_pass: document.getElementById('ftp_pass').value,
-                db_host: document.getElementById('db_host').value, db_login: document.getElementById('db_login').value, db_pass: document.getElementById('db_pass').value, db_name: document.getElementById('db_name').value,
-                srv_name: document.getElementById('srv_name').value, srv_ip: document.getElementById('srv_ip').value, theme: selectedTheme,
-                bonus_money: document.getElementById('bonus_money').value, bonus_donate: document.getElementById('bonus_donate').value, bonus_level: document.getElementById('bonus_level').value
-            };
-
-            try {
-                const controller = new AbortController();
-                const timeoutId = setTimeout(() => controller.abort(), 60000); // Ждем до 60 сек (пока Render проснется)
-
-                const response = await fetch('/api/build', {
-                    method: 'POST', headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify(data), signal: controller.signal
-                });
-                clearTimeout(timeoutId);
-                if (!response.ok) throw new Error(`Ошибка: ${response.status}`);
-                localStorage.removeItem('xiro_project_state');
-            } catch (error) {
-                document.getElementById('build-form').style.display = 'block';
-                document.getElementById('loading-screen').style.display = 'none';
-                btn.disabled = false; btn.innerText = "Создать проект";
-                showToast("Ошибка: " + error.message, true);
-            }
-        }
-
-        function animateProgress() {
-            let percent = 1;
-            const percentText = document.getElementById('percent-text');
-            const circle = document.getElementById('progress-circle');
-            
-            const interval = setInterval(() => {
-                percent += Math.floor(Math.random() * 5) + 1; 
-                if (percent > 100) percent = 100;
-                percentText.innerText = percent + "%";
-                circle.style.background = `conic-gradient(var(--accent) ${percent}%, var(--border) 0)`;
-
-                if (percent > 15) { document.getElementById('lstep-1').classList.add('done'); document.getElementById('lstep-1').classList.remove('active'); document.getElementById('lstep-2').classList.add('active'); }
-                if (percent > 35) { document.getElementById('lstep-2').classList.add('done'); document.getElementById('lstep-2').classList.remove('active'); document.getElementById('lstep-3').classList.add('active'); }
-                if (percent > 55) { document.getElementById('lstep-3').classList.add('done'); document.getElementById('lstep-3').classList.remove('active'); document.getElementById('lstep-4').classList.add('active'); }
-                if (percent > 75) { document.getElementById('lstep-4').classList.add('done'); document.getElementById('lstep-4').classList.remove('active'); document.getElementById('lstep-5').classList.add('active'); }
-                
-                if (percent >= 100) {
-                    clearInterval(interval);
-                    document.getElementById('lstep-5').classList.add('done'); document.getElementById('lstep-5').classList.remove('active');
-                    showToast("Проект отправлен на сборку! Перейдите в чат с ботом.");
-                    setTimeout(() => tg.close(), 3000);
-                }
-            }, 400);
-        }
-
         const BUY_FIELDS = ['name', 'money', 'donate', 'level', 'site'];
-        let price = '';
-        fetch('/api/shop').then(r => r.json()).then(d => { price = d.price; document.getElementById('buyBtn').innerText = `Купить за ${price} ⭐`; });
-        if (new URLSearchParams(location.search).get('tab') === 'buy') switchTab('buy', {target: document.querySelector('.tab')});
+        const INFO = {amx: 'Готовый скомпилированный мод (.amx) без исходного кода.', pwn: 'Весь мод с исходным кодом (.pwn), include и компилятором.'};
+        let version = 'amx';
+        let prices = {};
+        const buyText = () => prices[version] ? `Купить за ${prices[version]} ⭐` : '☃️Купить☃️';
+        function selectVersion(v, tab) {
+            version = v;
+            document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t === tab));
+            document.getElementById('buyTitle').innerText = `☃️Купить мод ULTRA ${v.toUpperCase()}☃️`;
+            document.getElementById('verInfo').innerText = INFO[v];
+            document.getElementById('buyBtn').innerText = buyText();
+        }
+        selectVersion('amx', document.querySelector('.tab'));
+        fetch('/api/shop').then(r => r.json()).then(d => { prices = d; document.getElementById('buyBtn').innerText = buyText(); });
 
         async function buyProject() {
             const btn = document.getElementById('buyBtn');
-            const data = {init_data: tg.initData};
+            const data = {init_data: tg.initData, version};
             for (const f of BUY_FIELDS) data[f] = document.getElementById('b_' + f).value.trim();
             const optional = ['site'];
             if (BUY_FIELDS.some(f => !optional.includes(f) && !data[f])) return showToast('Заполните все поля, кроме сайта', true);
             btn.disabled = true; btn.innerText = 'Создаю счёт...';
-            const reset = () => { btn.disabled = false; btn.innerText = `Купить за ${price} ⭐`; };
+            const reset = () => { btn.disabled = false; btn.innerText = buyText(); };
             try {
                 const res = await fetch('/api/buy', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)});
                 const out = await res.json();

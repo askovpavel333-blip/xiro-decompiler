@@ -8,6 +8,7 @@ from telebot.types import InlineKeyboardButton, InlineKeyboardMarkup, LabeledPri
 
 TOKEN = os.environ["BOT_TOKEN"]
 PRICE = int(os.environ.get("PRICE_STARS", "600"))
+PRICES = {"amx": PRICE, "pwn": int(os.environ.get("PRICE_PWN_STARS", "350"))}
 ADMIN = int(os.environ.get("ADMIN_ID", "0"))
 ORDERS = "/tmp/orders.json"
 lock = threading.Lock()
@@ -27,6 +28,7 @@ def check_init_data(init_data: str) -> int:
 
 class Order(BaseModel):
     init_data: str
+    version: str = "amx"
     name: str
     money: int = 0
     donate: int = 0
@@ -35,6 +37,8 @@ class Order(BaseModel):
 
 
 def validate(o: dict):
+    if o["version"] not in PRICES:
+        raise HTTPException(400, "Неизвестная версия мода")
     for k in ("name", "site"):
         if re.search(r'[\\"\'{}<>&%\r\n]', o[k]):
             raise HTTPException(400, "Нельзя использовать кавычки и символы \\ { } < > & %")
@@ -80,8 +84,10 @@ def set_keys(path: str, pairs: dict, sep: str = " = "):
 def build_zip(o: dict, work: str) -> str:
     """Копия modes/ с названием и бонусами покупателя, упакованная в zip."""
     src = f"{work}/mod"
-    shutil.copytree("modes", src, ignore=shutil.ignore_patterns(
-        "*.pwn", "*.inc", "*.bak", "*.md", "*.example.ini", "pawno", "include", ".gitkeep"))
+    skip = ["*.bak", "*.md", "*.example.ini", ".gitkeep"]
+    if o["version"] != "pwn":  # AMX: без исходников и компилятора
+        skip += ["*.pwn", "*.inc", "pawno", "include"]
+    shutil.copytree("modes", src, ignore=shutil.ignore_patterns(*skip))
     link = o["site"] or "-"
     set_keys(f"{src}/scriptfiles/sile_server_settings.ini", {
         "nameserver": o["name"], "money": o["money"], "donate": o["donate"], "lvl": o["level"],
@@ -122,7 +128,7 @@ def setup(bot, app):
 
     @app.get("/api/shop")
     def shop_info():
-        return {"price": PRICE}
+        return PRICES
 
     @app.post("/api/buy")
     def buy(data: Order):
@@ -133,14 +139,14 @@ def setup(bot, app):
         oid = uuid.uuid4().hex
         orders(lambda d: d.update({oid: o}))
         link = bot.create_invoice_link(
-            title="Купить проект", description=f"Мод «{o['name']}»", payload=oid,
-            provider_token="", currency="XTR", prices=[LabeledPrice("Проект", PRICE)])
+            title=f"MOD ULTRA {o['version'].upper()}", description=f"Мод «{o['name']}»", payload=oid,
+            provider_token="", currency="XTR", prices=[LabeledPrice("Проект", PRICES[o["version"]])])
         return {"link": link}
 
     @bot.pre_checkout_query_handler(func=lambda q: True)
     def pre_checkout(q):
         o = orders().get(q.invoice_payload)
-        ok = bool(o) and o["user"] == q.from_user.id and q.total_amount == PRICE
+        ok = bool(o) and o["user"] == q.from_user.id and q.total_amount == PRICES[o["version"]]
         bot.answer_pre_checkout_query(q.id, ok, error_message=None if ok else "Заказ устарел, оформите заново")
 
     @bot.message_handler(content_types=["successful_payment"])
