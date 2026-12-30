@@ -3,5 +3,4 @@ requests
 fastapi
 uvicorn
 python-multipart
-capstone
 pymysql

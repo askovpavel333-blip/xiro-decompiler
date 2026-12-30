@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Xiro Decompiler ❄️</title>
+    <title>Xiro Shop ❄️</title>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <style>
         :root {
@@ -78,21 +78,20 @@
 
     <div class="content-wrapper">
         <div class="tabs">
-            <div class="tab" onclick="switchTab('decompile', event)">Декомпиляция</div>
+            <div class="tab" onclick="switchTab('buy', event)">Купить проект</div>
             <div class="tab active" onclick="switchTab('build', event)">Бесплатный проект</div>
         </div>
 
-        <div id="tab-decompile" class="tab-content">
+        <div id="tab-buy" class="tab-content">
             <div class="card">
-                <h2>❄️ Загрузите файл</h2>
-                <div class="file-upload-wrapper">
-                    <div style="font-size: 30px; margin-bottom: 10px;">📂</div>
-                    <div id="fileName" style="color: var(--text-muted); font-size: 14px;">Нажмите, чтобы выбрать</div>
-                    <input type="file" id="fileInput" accept=".amx,.so">
-                </div>
-                <button id="uploadBtn" class="btn" onclick="uploadFile()" disabled>Обработать</button>
-                <a id="downloadBtn" class="btn" style="background: #2ea6ff; color: white; display: none; margin-top: 15px;" href="#">⬇️ Скачать архив</a>
-                <div id="status" style="margin-top: 15px; text-align: center; color: var(--text-muted); font-size: 14px;"></div>
+                <h2>Купить проект</h2>
+                <div class="info-box">После оплаты бот пришлёт мод с вашим названием и бонусами архивом в этот чат.</div>
+<div class="input-group"><label for="b_name">Название проекта</label><input type="text" id="b_name" value=""></div>
+<div class="input-group"><label for="b_money">Деньги на старте</label><input type="number" id="b_money" value="0"></div>
+<div class="input-group"><label for="b_donate">Донат на старте</label><input type="number" id="b_donate" value="0"></div>
+<div class="input-group"><label for="b_level">Уровень на старте</label><input type="number" id="b_level" value="1"></div>
+<div class="input-group"><label for="b_site">Сайт или группа</label><input type="text" id="b_site" value=""></div>
+                <button id="buyBtn" class="btn" onclick="buyProject()">Купить</button>
             </div>
         </div>
 
@@ -349,7 +348,7 @@
             animateProgress(); 
 
             const data = {
-                user_id: tg.initDataUnsafe.user.id,
+                init_data: tg.initData,
                 ftp_ip: document.getElementById('ftp_ip').value, ftp_login: document.getElementById('ftp_login').value, ftp_pass: document.getElementById('ftp_pass').value,
                 db_host: document.getElementById('db_host').value, db_login: document.getElementById('db_login').value, db_pass: document.getElementById('db_pass').value, db_name: document.getElementById('db_name').value,
                 srv_name: document.getElementById('srv_name').value, srv_ip: document.getElementById('srv_ip').value, theme: selectedTheme,
@@ -400,28 +399,28 @@
             }, 400);
         }
 
-        document.getElementById('fileInput').addEventListener('change', function() {
-            if(this.files.length) {
-                document.getElementById('fileName').innerText = this.files[0].name;
-                document.getElementById('fileName').style.color = "var(--accent)";
-                document.getElementById('uploadBtn').disabled = false;
-            }
-        });
+        const BUY_FIELDS = ['name', 'money', 'donate', 'level', 'site'];
+        let price = '';
+        fetch('/api/shop').then(r => r.json()).then(d => { price = d.price; document.getElementById('buyBtn').innerText = `Купить за ${price} ⭐`; });
+        if (new URLSearchParams(location.search).get('tab') === 'buy') switchTab('buy', {target: document.querySelector('.tab')});
 
-        async function uploadFile() {
-            const file = document.getElementById('fileInput').files[0];
-            if (!file) return;
-            const btn = document.getElementById('uploadBtn'); const status = document.getElementById('status'); const dlBtn = document.getElementById('downloadBtn');
-            btn.disabled = true; dlBtn.style.display = 'none'; status.innerText = "⏳ Обработка...";
-            const formData = new FormData(); formData.append('file', file);
+        async function buyProject() {
+            const btn = document.getElementById('buyBtn');
+            const data = {init_data: tg.initData};
+            for (const f of BUY_FIELDS) data[f] = document.getElementById('b_' + f).value.trim();
+            const optional = ['site'];
+            if (BUY_FIELDS.some(f => !optional.includes(f) && !data[f])) return showToast('Заполните все поля, кроме сайта', true);
+            btn.disabled = true; btn.innerText = 'Создаю счёт...';
+            const reset = () => { btn.disabled = false; btn.innerText = `Купить за ${price} ⭐`; };
             try {
-                const response = await fetch('/upload', { method: 'POST', body: formData });
-                if (!response.ok) throw new Error('Ошибка сервера');
-                const result = await response.json();
-                status.innerText = "✅ Готово!";
-                dlBtn.href = '/download/' + result.file_id;
-                dlBtn.style.display = 'block';
-            } catch (error) { status.innerText = "❌ Ошибка: " + error.message; btn.disabled = false; }
+                const res = await fetch('/api/buy', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)});
+                const out = await res.json();
+                if (!res.ok) throw new Error(typeof out.detail === 'string' ? out.detail : 'Проверьте поля');
+                tg.openInvoice(out.link, status => {
+                    reset();
+                    if (status === 'paid') { showToast('Оплачено. Следите за чатом с ботом'); setTimeout(() => tg.close(), 2500); }
+                });
+            } catch (e) { reset(); showToast(e.message, true); }
         }
 
         // === СНЕГ ===

@@ -8,30 +8,25 @@ import json
 import os
 import threading
 import uuid
-import zipfile
-import subprocess
+import buy
 from telebot.types import (InlineKeyboardMarkup, InlineKeyboardButton, 
                            ReplyKeyboardMarkup, KeyboardButton, WebAppInfo)
-from fastapi import FastAPI, File, UploadFile, HTTPException
-from fastapi.responses import JSONResponse, FileResponse
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from capstone import Cs, CS_ARCH_X86, CS_MODE_64
 
-TOKEN = "8973057272:AAFrtVaf3sOpatMwFyAKsVNgDd4WcGs1uWM"
+TOKEN = os.environ["8973057272:AAFrtVaf3sOpatMwFyAKsVNgDd4WcGs1uWM"]
 WEBAPP_URL = os.environ.get("WEBAPP_URL", "https://xiro-decompiler.onrender.com")
-ADMIN_ID = 123456789
 ADMIN_USERNAME = "@Xiro_Love"
 HOST_USER_ID = "srv-dceru729lscs73erlhjg"
-GITHUB_TOKEN = "8973057272:AAFrtVaf3sOpatMwFyAKsVNgDd4WcGs1uWM"
+GITHUB_TOKEN = os.environ.get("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", "")
 GITHUB_REPO = "askovpavel333-blip/xiro-decompiler"
-TEMP_DIR = "./temp_uploads"
-MAX_SIZE = 100 * 1024 * 1024
 
 bot = telebot.TeleBot(TOKEN)
 app = FastAPI()
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
-os.makedirs(TEMP_DIR, exist_ok=True)
+buy.setup(bot, app)
 
 class FTPCheck(BaseModel):
     ip: str
@@ -45,7 +40,8 @@ class MySQLCheck(BaseModel):
     db_name: str
 
 class BuildRequest(BaseModel):
-    user_id: int
+    user_id: int = 0
+    init_data: str
     ftp_ip: str
     ftp_login: str
     ftp_pass: str
@@ -86,7 +82,7 @@ def send_with_banner(chat_id, text, markup=None):
 
 def get_main_keyboard():
     markup = ReplyKeyboardMarkup(resize_keyboard=True)
-    markup.add(KeyboardButton("🚀 Открыть Декомпилятор", web_app=WebAppInfo(url=WEBAPP_URL)))
+    markup.add(KeyboardButton("💎 Купить проект"))
     markup.add(KeyboardButton("🛠 Создать проект"), KeyboardButton("🛒 Магазин"))
     markup.add(KeyboardButton("⚙️ Pawn Компилятор"), KeyboardButton("👤 Профиль"))
     markup.add(KeyboardButton("🎰 Слоты"), KeyboardButton("🪙 Монетка"), KeyboardButton("🎟 Промо"))
@@ -95,6 +91,7 @@ def get_main_keyboard():
 
 def get_main_inline():
     markup = InlineKeyboardMarkup()
+    markup.row(InlineKeyboardButton("💎 Купить проект", web_app=WebAppInfo(url=f"{WEBAPP_URL}?tab=buy")))
     markup.row(
         InlineKeyboardButton("🛠 Создать проект", callback_data="menu_create_project"),
         InlineKeyboardButton("🛒 Магазин", callback_data="systems_store")
@@ -119,14 +116,15 @@ def start(message):
     cid = message.chat.id
     get_user(cid)['username'] = message.from_user.username
     text = (
-        "⚡️ <b>XIRO DECOMPILER</b> ⚡️\n\n"
-        "🚀 <i>Соберите свой бесплатный проект прямо в Mini App или декомпилируйте файлы.</i>\n\n"
+        "⚡️ <b>XIRO SHOP</b> ⚡️\n\n"
+        "🚀 <i>Соберите свой бесплатный проект прямо в Mini App или купите готовый.</i>\n\n"
         "👇 <b>Выберите действие ниже:</b>"
     )
     send_with_banner(cid, text, get_main_inline())
     bot.send_message(cid, "Управление доступно по кнопкам внизу 👇", reply_markup=get_main_keyboard())
 
 @bot.message_handler(func=lambda msg: msg.text in [
+    "💎 Купить проект",
     "🛠 Создать проект", "🛒 Магазин", "⚙️ Pawn Компилятор", 
     "👤 Профиль", "🎰 Слоты", "🪙 Монетка", "🎟 Промо", 
     "ℹ️ Помощь", "👨‍💻 Админ"
@@ -134,7 +132,10 @@ def start(message):
 def handle_reply_buttons(message):
     text = message.text
     cid = message.chat.id
-    if text == "🛠 Создать проект": callback_handler_dummy(cid, "menu_create_project")
+    if text == "💎 Купить проект":
+        kb = InlineKeyboardMarkup().add(InlineKeyboardButton("Открыть магазин", web_app=WebAppInfo(url=f"{WEBAPP_URL}?tab=buy")))
+        bot.send_message(cid, "💎 Готовый мод с вашим названием", reply_markup=kb)
+    elif text == "🛠 Создать проект": callback_handler_dummy(cid, "menu_create_project")
     elif text == "🛒 Магазин": callback_handler_dummy(cid, "systems_store")
     elif text == "⚙️ Pawn Компилятор": callback_handler_dummy(cid, "pawn_compiler")
     elif text == "👤 Профиль": callback_handler_dummy(cid, "profile")
@@ -221,6 +222,8 @@ async def apk_ready(data: APKReadyRequest):
 
 @app.post("/api/build")
 async def api_build(data: BuildRequest):
+    uid = buy.check_init_data(data.init_data)
+    data.user_id = uid
     threading.Thread(target=process_build_request, args=(data,), daemon=True).start()
     return {"success": True}
 
@@ -331,63 +334,6 @@ def process_build_request(data: BuildRequest):
 @app.get("/")
 def read_index():
     return FileResponse("index.html")
-
-@app.get("/download/{file_id}")
-def download_file(file_id: str):
-    zip_path = os.path.join(TEMP_DIR, f"{file_id}_result.zip")
-    if os.path.exists(zip_path):
-        return FileResponse(zip_path, media_type="application/zip", filename=f"decompiled_{file_id}.zip")
-    raise HTTPException(status_code=404, detail="Файл не найден")
-
-@app.post("/upload")
-async def upload_file(file: UploadFile = File(...)):
-    ext = os.path.splitext(file.filename)[1].lower()
-    if ext not in ('.amx', '.so'):
-        raise HTTPException(status_code=400, detail="Only .amx and .so allowed")
-    
-    file_id = str(uuid.uuid4())
-    file_path = os.path.join(TEMP_DIR, f"{file_id}{ext}")
-    zip_path = os.path.join(TEMP_DIR, f"{file_id}_result.zip")
-    
-    size = 0
-    with open(file_path, "wb") as buffer:
-        while chunk := await file.read(1024 * 1024):
-            size += len(chunk)
-            if size > MAX_SIZE:
-                os.remove(file_path)
-                raise HTTPException(status_code=413, detail="File too large")
-            buffer.write(chunk)
-
-    try:
-        if ext == '.amx':
-            subprocess.run(["python", "-m", "amx2pwn", file_path, "--utf8"], capture_output=True, text=True, timeout=300)
-            pwn_file = file_path.replace('.amx', '.pwn')
-            if not os.path.exists(pwn_file): raise Exception("amx2pwn error")
-            with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as zf:
-                zf.write(pwn_file, arcname="decompiled.pwn")
-            os.remove(pwn_file)
-        elif ext == '.so':
-            with open(file_path, "rb") as f: raw_data = f.read()
-            strings_text, buf = [], bytearray()
-            for b in raw_data:
-                if 32 <= b < 127 or b in (9, 10, 13): buf.append(b)
-                else:
-                    if len(buf) >= 4: strings_text.append(buf.decode('latin-1'))
-                    buf.clear()
-            disasm_text = []
-            try:
-                md = Cs(CS_ARCH_X86, CS_MODE_64)
-                for insn in md.disasm(raw_data[:2 * 1024 * 1024], 0x1000):
-                    disasm_text.append(f"0x{insn.address:x}:\t{insn.mnemonic}\t{insn.op_str}")
-            except Exception: pass
-            with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as zf:
-                zf.writestr("strings.txt", "\n".join(strings_text[:50000]).encode('utf-8'))
-                zf.writestr("disassembly.asm", "\n".join(disasm_text).encode('utf-8'))
-        return JSONResponse(content={"success": True, "file_id": file_id})
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
-    finally:
-        if os.path.exists(file_path): os.remove(file_path)
 
 def run_bot():
     while True:
