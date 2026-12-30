@@ -1,0 +1,6 @@
+pyTelegramBotAPI
+requests
+fastapi
+uvicorn
+python-multipart
+pymysql
