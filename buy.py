@@ -6,7 +6,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel
 from telebot.types import InlineKeyboardButton, InlineKeyboardMarkup, LabeledPrice
 
-TOKEN = os.environ["8973057272:AAEzlTZaTZ4p7-FO8eDzXBQhGXbQ327YxkM"]
+TOKEN = os.environ["BOT_TOKEN"]
 PRICE = int(os.environ.get("PRICE_STARS", "600"))
 ADMIN = int(os.environ.get("ADMIN_ID", "0"))
 ORDERS = "/tmp/orders.json"

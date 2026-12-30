@@ -16,11 +16,11 @@ from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-TOKEN = os.environ["8973057272:AAEzlTZaTZ4p7-FO8eDzXBQhGXbQ327YxkM"]
+TOKEN = os.environ["BOT_TOKEN"]
 WEBAPP_URL = os.environ.get("WEBAPP_URL", "https://xiro-decompiler.onrender.com")
 ADMIN_USERNAME = "@Xiro_Love"
 HOST_USER_ID = "srv-dceru729lscs73erlhjg"
-GITHUB_TOKEN = os.environ.get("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", "")
+GITHUB_TOKEN = os.environ.get("GITHUB_TOKEN", "")
 GITHUB_REPO = "askovpavel333-blip/xiro-decompiler"
 
 bot = telebot.TeleBot(TOKEN)
