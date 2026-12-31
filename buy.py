@@ -10,11 +10,14 @@ TOKEN = os.environ["BOT_TOKEN"]
 PRICE = int(os.environ.get("PRICE_STARS", "600"))
 PRICES = {"amx": PRICE, "pwn": int(os.environ.get("PRICE_PWN_STARS", "350"))}
 ADMIN = int(os.environ.get("ADMIN_ID", "0"))
-# цена с обновлениями; если переменная не задана, равна обычной
+
 for _v in ("amx", "pwn"):
     PRICES[f"{_v}_upd"] = int(os.environ.get(f"PRICE_{_v.upper()}_UPD_STARS", PRICES[_v]))
+
 SUBS_FILE = "subs.json"
 db_lock = threading.Lock()
+ORDERS = "/tmp/orders.json"
+lock = threading.Lock()
 
 
 def price_of(o: dict) -> int:
@@ -45,12 +48,19 @@ def load_db(bot):
 
 
 def save_db(bot, db, old_id):
-    msg = bot.send_document(ADMIN, json.dumps(db, ensure_ascii=False).encode(),
-                            visible_file_name=SUBS_FILE, disable_notification=True,
-                            caption="База подписчиков. Не удаляйте и не открепляйте.")
+    msg = bot.send_document(
+        ADMIN,
+        json.dumps(db, ensure_ascii=False).encode(),
+        visible_file_name=SUBS_FILE,
+        disable_notification=True,
+        caption="База подписчиков. Не удаляйте и не открепляйте.",
+    )
     bot.pin_chat_message(ADMIN, msg.message_id, disable_notification=True)
     if old_id:
-        bot.unpin_chat_message(ADMIN, old_id)
+        try:
+            bot.unpin_chat_message(ADMIN, old_id)
+        except Exception:
+            pass
 
 
 def notify_updates(bot):
@@ -65,21 +75,27 @@ def notify_updates(bot):
     if old is None:
         return 0
     sent = 0
-    for key, o in db["subs"].items():
-        kb = InlineKeyboardMarkup().add(InlineKeyboardButton("🔄 Обновить мод", callback_data=f"upd:{o['version']}"))
+    for key, o in list(db["subs"].items()):
+        kb = InlineKeyboardMarkup().add(
+            InlineKeyboardButton("🔄 Обновить мод", callback_data=f"upd:{o['version']}")
+        )
         try:
-            bot.send_message(o["user"], f"🔔 Вышло обновление MOD ULTRA {o['version'].upper()}!", reply_markup=kb)
+            bot.send_message(
+                o["user"],
+                f"🔔 Вышло обновление MOD ULTRA {o['version'].upper()}!",
+                reply_markup=kb,
+            )
             sent += 1
         except Exception as e:
             print(f"Не доставлено {key}: {e}")
         time.sleep(0.05)
     return sent
-ORDERS = "/tmp/orders.json"
-lock = threading.Lock()
 
 
 def check_init_data(init_data: str) -> int:
     """Возвращает ID пользователя, только если данные подписаны Telegram."""
+    if not init_data:
+        raise HTTPException(403, "Откройте приложение заново через кнопку в боте")
     d = dict(parse_qsl(init_data))
     got = d.pop("hash", "")
     key = hmac.new(b"WebAppData", TOKEN.encode(), hashlib.sha256).digest()
@@ -134,7 +150,6 @@ def orders(update=None):
 
 
 def set_keys(path: str, pairs: dict, sep: str = " = "):
-    """Меняет значения в ini/cfg, остальные строки не трогает (кодировка cp1251)."""
     with open(path, "rb") as f:
         text = f.read().decode("cp1251", "replace")
     for key, val in pairs.items():
@@ -147,26 +162,50 @@ def set_keys(path: str, pairs: dict, sep: str = " = "):
 
 
 def build_zip(o: dict, work: str, update: bool = False) -> str:
-    """Копия modes/ с названием и бонусами покупателя, упакованная в zip."""
     src = f"{work}/mod"
     skip = ["*.bak", "*.md", "*.example.ini", ".gitkeep"]
-    if update:  # не затираем базу и настройки покупателя
+    if update:
         skip += ["*.sql", "server.cfg", "sile_mysql_settings.ini*"]
-    if o["version"] != "pwn":  # AMX: без исходников и компилятора
+    if o["version"] != "pwn":
         skip += ["*.pwn", "*.inc", "pawno", "include"]
     shutil.copytree("modes", src, ignore=shutil.ignore_patterns(*skip))
     link = o["site"] or "-"
-    set_keys(f"{src}/scriptfiles/sile_server_settings.ini", {
-        "nameserver": o["name"], "money": o["money"], "donate": o["donate"], "lvl": o["level"],
-        "site": link, "tg": link, "vk": link})
+    set_keys(
+        f"{src}/scriptfiles/sile_server_settings.ini",
+        {
+            "nameserver": o["name"],
+            "money": o["money"],
+            "donate": o["donate"],
+            "lvl": o["level"],
+            "site": link,
+            "tg": link,
+            "vk": link,
+        },
+    )
     if update:
         return shutil.make_archive(f"{work}/project", "zip", src)
     for path in glob.glob(f"{src}/scriptfiles/sile_mysql_settings.ini*"):
-        set_keys(path, {"host": "127.0.0.1", "username": "change_me",
-                        "password": "change_me", "database": "change_me"})
-    set_keys(f"{src}/server.cfg", {
-        "hostname": o["name"], "weburl": link, "bind": "", "port": "7777",
-        "rcon_password": secrets.token_hex(8), "rcon": "0"}, sep=" ")
+        set_keys(
+            path,
+            {
+                "host": "127.0.0.1",
+                "username": "change_me",
+                "password": "change_me",
+                "database": "change_me",
+            },
+        )
+    set_keys(
+        f"{src}/server.cfg",
+        {
+            "hostname": o["name"],
+            "weburl": link,
+            "bind": "",
+            "port": "7777",
+            "rcon_password": secrets.token_hex(8),
+            "rcon": "0",
+        },
+        sep=" ",
+    )
     with open(f"{src}/server.cfg", "rb") as f:
         cfg = re.sub(rb"(?m)^bind *\r?\n?", b"", f.read())
     with open(f"{src}/server.cfg", "wb") as f:
@@ -177,7 +216,10 @@ def build_zip(o: dict, work: str, update: bool = False) -> str:
 def setup(bot, app):
     def say_admin(text):
         if ADMIN:
-            bot.send_message(ADMIN, text)
+            try:
+                bot.send_message(ADMIN, text)
+            except Exception as e:
+                print(f"Admin notify error: {e}")
 
     def fulfil(cid, oid, o, charge):
         try:
@@ -185,15 +227,25 @@ def setup(bot, app):
             with tempfile.TemporaryDirectory() as work:
                 path = build_zip(o, work)
                 with open(path, "rb") as f:
-                    bot.send_document(cid, f, visible_file_name="project.zip", timeout=300, caption=(
-                        "🎉 Ваш мод готов!\n\n1. Залейте файлы на FTP сервера.\n"
-                        "2. Импортируйте .sql в пустую базу.\n"
-                        "3. Впишите доступы к базе в scriptfiles/sile_mysql_settings.ini.\n"
-                        "4. Проверьте port в server.cfg и запустите сервер."))
+                    bot.send_document(
+                        cid,
+                        f,
+                        visible_file_name="project.zip",
+                        timeout=300,
+                        caption=(
+                            "🎉 Ваш мод готов!\n\n1. Залейте файлы на FTP сервера.\n"
+                            "2. Импортируйте .sql в пустую базу.\n"
+                            "3. Впишите доступы к базе в scriptfiles/sile_mysql_settings.ini.\n"
+                            "4. Проверьте port в server.cfg и запустите сервер."
+                        ),
+                    )
         except Exception as e:
             say_admin(f"Заказ {oid} от {cid} упал: {e}"[:4000])
-            bot.refund_star_payment(cid, charge)
-            bot.send_message(cid, "❌ Не получилось отправить мод, звёзды возвращены.")
+            try:
+                bot.refund_star_payment(cid, charge)
+                bot.send_message(cid, "❌ Не получилось отправить мод, звёзды возвращены.")
+            except Exception:
+                pass
             return
         if o.get("updates"):
             try:
@@ -219,9 +271,16 @@ def setup(bot, app):
                 return
             with tempfile.TemporaryDirectory() as work:
                 with open(build_zip(o, work, update=True), "rb") as f:
-                    bot.send_document(cid, f, visible_file_name="update.zip", timeout=300, caption=(
-                        "🔄 Обновление. Сделайте копию сервера и замените файлы на FTP. "
-                        "База, server.cfg и настройки MySQL не меняются."))
+                    bot.send_document(
+                        cid,
+                        f,
+                        visible_file_name="update.zip",
+                        timeout=300,
+                        caption=(
+                            "🔄 Обновление. Сделайте копию сервера и замените файлы на FTP. "
+                            "База, server.cfg и настройки MySQL не меняются."
+                        ),
+                    )
         except Exception as e:
             say_admin(f"Обновление для {cid} не отправилось: {e}")
             bot.send_message(cid, "❌ Не получилось отправить обновление, попробуйте позже.")
@@ -233,12 +292,19 @@ def setup(bot, app):
                 say_admin(f"🔔 Уведомление об обновлении получили: {n}")
         except Exception as e:
             print(f"Обновления: {e}")
-            try:
-                say_admin(f"Проверка обновлений не прошла: {e}")
-            except Exception:
-                pass
+            say_admin(f"Проверка обновлений не прошла: {e}")
 
-    threading.Thread(target=startup_check, daemon=True).start()
+    def _deferred_startup():
+        time.sleep(3)
+        startup_check()
+
+    try:
+        app.add_event_handler(
+            "startup",
+            lambda: threading.Thread(target=_deferred_startup, daemon=True).start(),
+        )
+    except Exception:
+        threading.Thread(target=_deferred_startup, daemon=True).start()
 
     @app.get("/api/shop")
     def shop_info():
@@ -259,15 +325,22 @@ def setup(bot, app):
         oid = uuid.uuid4().hex
         orders(lambda d: d.update({oid: o}))
         link = bot.create_invoice_link(
-            title=f"MOD ULTRA {o['version'].upper()}", description=f"Мод «{o['name']}»", payload=oid,
-            provider_token="", currency="XTR", prices=[LabeledPrice("Проект", price_of(o))])
+            title=f"MOD ULTRA {o['version'].upper()}",
+            description=f"Мод «{o['name']}»",
+            payload=oid,
+            provider_token="",
+            currency="XTR",
+            prices=[LabeledPrice("Проект", price_of(o))],
+        )
         return {"link": link}
 
     @bot.pre_checkout_query_handler(func=lambda q: True)
     def pre_checkout(q):
         o = orders().get(q.invoice_payload)
         ok = bool(o) and o["user"] == q.from_user.id and q.total_amount == price_of(o)
-        bot.answer_pre_checkout_query(q.id, ok, error_message=None if ok else "Заказ устарел, оформите заново")
+        bot.answer_pre_checkout_query(
+            q.id, ok, error_message=None if ok else "Заказ устарел, оформите заново"
+        )
 
     @bot.message_handler(content_types=["successful_payment"])
     def paid(m):
@@ -275,8 +348,13 @@ def setup(bot, app):
         o = orders().get(p.invoice_payload)
         if not o:
             bot.refund_star_payment(m.from_user.id, p.telegram_payment_charge_id)
-            bot.send_message(m.chat.id, "Заказ потерялся при перезапуске, звёзды возвращены. Оформите заново.")
+            bot.send_message(
+                m.chat.id, "Заказ потерялся при перезапуске, звёзды возвращены. Оформите заново."
+            )
             return
         orders(lambda d: d.pop(p.invoice_payload, None))
-        threading.Thread(target=fulfil, daemon=True, args=(
-            m.chat.id, p.invoice_payload, o, p.telegram_payment_charge_id)).start()
+        threading.Thread(
+            target=fulfil,
+            daemon=True,
+            args=(m.chat.id, p.invoice_payload, o, p.telegram_payment_charge_id),
+        ).start()
