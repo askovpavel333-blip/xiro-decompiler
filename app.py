@@ -24,7 +24,7 @@ from pydantic import BaseModel
 logging.basicConfig(level=logging.INFO)
 
 TOKEN = os.environ["BOT_TOKEN"]
-WEBAPP_URL = os.environ.get("WEBAPP_URL", "https://xiro-decompiler.onrender.com")
+WEBAPP_URL = os.environ.get("WEBAPP_URL", "https://xiro-decompiler.onrender.com").rstrip("/")
 ADMIN_USERNAME = "@Xiro_Love"
 HOST_USER_ID = "srv-dceru729lscs73erlhjg"
 GITHUB_TOKEN = os.environ.get("GITHUB_TOKEN", "")
@@ -32,9 +32,19 @@ GITHUB_REPO = "askovpavel333-blip/xiro-decompiler"
 
 bot = telebot.TeleBot(TOKEN, threaded=True)
 app = FastAPI()
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"]
+)
 
 buy.setup(bot, app)
+
+
+def buy_url() -> str:
+    # ?v=2 сбрасывает кэш старого index.html в Telegram WebView
+    return f"{WEBAPP_URL}?tab=buy&v=2"
 
 
 class FTPCheck(BaseModel):
@@ -108,7 +118,7 @@ def get_main_keyboard():
 
 def get_main_inline():
     markup = InlineKeyboardMarkup()
-    markup.row(InlineKeyboardButton("💎 Купить проект", web_app=WebAppInfo(url=f"{WEBAPP_URL}?tab=buy")))
+    markup.row(InlineKeyboardButton("💎 Купить проект", web_app=WebAppInfo(url=buy_url())))
     markup.row(InlineKeyboardButton("🛒 Магазин", callback_data="systems_store"))
     markup.row(
         InlineKeyboardButton("⚙️ Pawn Компилятор", callback_data="pawn_compiler"),
@@ -151,12 +161,10 @@ def handle_reply_buttons(message):
 
     if text == "💎 Купить проект":
         kb = InlineKeyboardMarkup().add(
-            InlineKeyboardButton("Открыть магазин", web_app=WebAppInfo(url=f"{WEBAPP_URL}?tab=buy"))
+            InlineKeyboardButton("Открыть магазин", web_app=WebAppInfo(url=buy_url()))
         )
         bot.send_message(cid, "💎 Готовый мод с вашим названием", reply_markup=kb)
-    elif text == "🛠 Создать проект":
-        callback_handler_dummy(cid, "systems_store")
-    elif text == "🛒 Магазин":
+    elif text in ("🛠 Создать проект", "🛒 Магазин"):
         callback_handler_dummy(cid, "systems_store")
     elif text == "⚙️ Pawn Компилятор":
         callback_handler_dummy(cid, "pawn_compiler")
@@ -178,14 +186,22 @@ def handle_reply_buttons(message):
 def callback_handler_dummy(cid, action):
     if action in ("menu_create_project", "systems_store"):
         kb = InlineKeyboardMarkup().add(
-            InlineKeyboardButton("MOD ULTRA 2027", web_app=WebAppInfo(url=f"{WEBAPP_URL}?tab=buy"))
+            InlineKeyboardButton("MOD ULTRA 2027", web_app=WebAppInfo(url=buy_url()))
         )
         bot.send_message(cid, "🛒 <b>Магазин</b>", reply_markup=kb, parse_mode="HTML")
     elif action == "pawn_compiler":
-        bot.send_message(cid, "⚙️ <b>Pawn Компилятор</b>\nОтправьте мне файл <code>.pwn</code>.", parse_mode="HTML")
+        bot.send_message(
+            cid,
+            "⚙️ <b>Pawn Компилятор</b>\nОтправьте мне файл <code>.pwn</code>.",
+            parse_mode="HTML"
+        )
         get_user(cid)["state"] = "waiting_pwn_file"
     elif action == "profile":
-        bot.send_message(cid, f"👤 <b>Профиль</b>\nID: <code>{cid}</code>\nСтатус: 🟢 Активен", parse_mode="HTML")
+        bot.send_message(
+            cid,
+            f"👤 <b>Профиль</b>\nID: <code>{cid}</code>\nСтатус: 🟢 Активен",
+            parse_mode="HTML"
+        )
 
 
 @bot.callback_query_handler(func=lambda call: True)
@@ -197,16 +213,8 @@ def callback_inline(call):
         except Exception:
             pass
         start(call.message)
-    elif call.data == "menu_create_project":
-        callback_handler_dummy(cid, "menu_create_project")
-    elif call.data == "systems_store":
-        callback_handler_dummy(cid, "systems_store")
-    elif call.data == "pawn_compiler":
-        callback_handler_dummy(cid, "pawn_compiler")
-    elif call.data == "profile":
-        callback_handler_dummy(cid, "profile")
-    elif call.data == "help_menu":
-        callback_handler_dummy(cid, "help_menu")
+    elif call.data in ("menu_create_project", "systems_store", "pawn_compiler", "profile", "help_menu"):
+        callback_handler_dummy(cid, call.data)
     bot.answer_callback_query(call.id)
 
 
@@ -242,7 +250,9 @@ async def apk_ready(data: APKReadyRequest):
         markup.add(InlineKeyboardButton("📥 Скачать APK", url=data.apk_url))
         bot.send_message(
             data.user_id,
-            "🎉 <b>Ваш проект успешно собран!</b>\n\nЛаунчер версии <b>16.92</b> готов.\nНажмите кнопку ниже для скачивания.",
+            "🎉 <b>Ваш проект успешно собран!</b>\n\n"
+            "Лаунчер версии <b>16.92</b> готов.\n"
+            "Нажмите кнопку ниже для скачивания.",
             reply_markup=markup, parse_mode="HTML"
         )
         return {"success": True}
@@ -262,7 +272,11 @@ async def api_build(data: BuildRequest):
 def process_build_request(data: BuildRequest):
     cid = data.user_id
     try:
-        bot.send_message(cid, f"⚙️ <b>Подключение к FTP...</b>\nСервер: {data.srv_name}", parse_mode="HTML")
+        bot.send_message(
+            cid,
+            f"⚙️ <b>Подключение к FTP...</b>\nСервер: {data.srv_name}",
+            parse_mode="HTML"
+        )
 
         ftp = ftplib.FTP()
         ftp.connect(data.ftp_ip, timeout=120)
@@ -275,7 +289,8 @@ def process_build_request(data: BuildRequest):
             srv_ip_clean, srv_port = data.srv_ip, "7777"
 
         cfg_content = (
-            f"echo Executing Server Config...\nlanmode 0\nquery 1\nrcon_password bybapassword123\nmaxplayers 50\n"
+            f"echo Executing Server Config...\nlanmode 0\nquery 1\n"
+            f"rcon_password bybapassword123\nmaxplayers 50\n"
             f"bind {srv_ip_clean}\nport {srv_port}\nhostname {data.srv_name}\n"
             f"gamemode0 Tomaris 1\nplugins mysql streamer sscanf\n"
             f"mysql_host {data.db_host}\nmysql_user {data.db_login}\n"
@@ -302,11 +317,18 @@ def process_build_request(data: BuildRequest):
             f"host = {data.db_host}\nusername = {data.db_login}\n"
             f"password = {data.db_pass}\ndatabase = {data.db_name}\n"
         )
-        ftp.storbinary("STOR bymisters_mysql_settings.ini", io.BytesIO(ini_content.encode("utf-8")))
+        ftp.storbinary(
+            "STOR bymisters_mysql_settings.ini",
+            io.BytesIO(ini_content.encode("utf-8"))
+        )
         ftp.cwd("..")
         ftp.quit()
 
-        bot.send_message(cid, "✅ <b>Мод залит на FTP!</b>\n⏳ Запускаю сборку APK на GitHub...", parse_mode="HTML")
+        bot.send_message(
+            cid,
+            "✅ <b>Мод залит на FTP!</b>\n⏳ Запускаю сборку APK на GitHub...",
+            parse_mode="HTML"
+        )
 
         gh_headers = {
             "Authorization": f"Bearer {GITHUB_TOKEN}",
@@ -327,7 +349,9 @@ def process_build_request(data: BuildRequest):
             "description": f"Config for {data.srv_name}",
             "public": True,
             "files": {
-                "servers.json": {"content": json.dumps(servers_list, ensure_ascii=False)},
+                "servers.json": {
+                    "content": json.dumps(servers_list, ensure_ascii=False)
+                },
                 "settings.json": {
                     "content": json.dumps({
                         "ip": srv_ip_clean, "port": int(srv_port),
@@ -361,22 +385,36 @@ def process_build_request(data: BuildRequest):
         )
 
         if gh_resp.status_code == 204:
-            markup = InlineKeyboardMarkup().add(InlineKeyboardButton("📄 servers.json", url=servers_url))
+            markup = InlineKeyboardMarkup().add(
+                InlineKeyboardButton("📄 servers.json", url=servers_url)
+            )
             bot.send_message(
                 cid,
-                "🎉 <b>Сборка запущена на GitHub!</b>\n\nAPK версии <b>16.92</b> собирается. Через 1–2 минуты пришлю ссылку на скачивание.",
+                "🎉 <b>Сборка запущена на GitHub!</b>\n\n"
+                "APK версии <b>16.92</b> собирается. Через 1–2 минуты пришлю ссылку на скачивание.",
                 reply_markup=markup, parse_mode="HTML"
             )
         else:
             raise Exception(f"Ошибка Action ({gh_resp.status_code}): {gh_resp.text}")
 
     except Exception as e:
-        bot.send_message(cid, f"❌ <b>Ошибка при сборке:</b>\n<code>{str(e)}</code>", parse_mode="HTML")
+        bot.send_message(
+            cid,
+            f"❌ <b>Ошибка при сборке:</b>\n<code>{str(e)}</code>",
+            parse_mode="HTML"
+        )
 
 
 @app.get("/")
 def read_index():
-    return FileResponse("index.html")
+    return FileResponse(
+        "index.html",
+        headers={
+            "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+            "Pragma": "no-cache",
+            "Expires": "0",
+        },
+    )
 
 
 def run_bot():
