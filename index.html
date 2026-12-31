@@ -87,6 +87,10 @@
                 <h2 id="buyTitle">☃️Купить мод ULTRA AMX☃️</h2>
                 <div class="info-box">После оплаты бот пришлёт мод с вашим названием и бонусами архивом в этот чат.</div>
 <div class="info-box" id="verInfo"></div>
+<div class="tabs">
+    <div class="tab upd active" onclick="selectUpdates(false)">Без обновлений</div>
+    <div class="tab upd" onclick="selectUpdates(true)">С обновлениями</div>
+</div>
 <div class="input-group"><label for="b_name">👾Название проекта👾</label><input type="text" id="b_name" value=""></div>
 <div class="input-group"><label for="b_money">💸Деньги на старте💸</label><input type="number" id="b_money" value="0"></div>
 <div class="input-group"><label for="b_donate">💸Донат на старте💸</label><input type="number" id="b_donate" value="0"></div>
@@ -113,10 +117,17 @@
         const INFO = {amx: 'Готовый скомпилированный мод (.amx) без исходного кода.', pwn: 'Весь мод с исходным кодом (.pwn), include и компилятором.'};
         let version = 'amx';
         let prices = {};
-        const buyText = () => prices[version] ? `Купить за ${prices[version]} ⭐` : '☃️Купить☃️';
+        let updates = false;
+        const priceKey = () => version + (updates ? '_upd' : '');
+        const buyText = () => prices[priceKey()] ? `Купить за ${prices[priceKey()]} ⭐` : '☃️Купить☃️';
+        function selectUpdates(value) {
+            updates = value;
+            document.querySelectorAll('.upd').forEach((t, i) => t.classList.toggle('active', Boolean(i) === value));
+            document.getElementById('buyBtn').innerText = buyText();
+        }
         function selectVersion(v, tab) {
             version = v;
-            document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t === tab));
+            document.querySelectorAll('.tab:not(.upd)').forEach(t => t.classList.toggle('active', t === tab));
             document.getElementById('buyTitle').innerText = `☃️Купить мод ULTRA ${v.toUpperCase()}☃️`;
             document.getElementById('verInfo').innerText = INFO[v];
             document.getElementById('buyBtn').innerText = buyText();
@@ -126,7 +137,7 @@
 
         async function buyProject() {
             const btn = document.getElementById('buyBtn');
-            const data = {init_data: tg.initData, version};
+            const data = {init_data: tg.initData, version, updates};
             for (const f of BUY_FIELDS) data[f] = document.getElementById('b_' + f).value.trim();
             const optional = ['site'];
             if (BUY_FIELDS.some(f => !optional.includes(f) && !data[f])) return showToast('Заполните все поля, кроме сайта', true);
