@@ -18,58 +18,30 @@
         .tabs { display: flex; margin-bottom: 20px; background: var(--card-bg); border-radius: 12px; padding: 5px; box-shadow: 0 4px 15px rgba(0,0,0,0.2); }
         .tab { flex: 1; padding: 12px; text-align: center; cursor: pointer; font-weight: bold; color: var(--text-muted); transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); font-size: 14px; border-radius: 10px; }
         .tab.active { color: #000; background: var(--accent); box-shadow: 0 0 15px rgba(124, 240, 0, 0.3); }
-        
+
+        .card .tabs { margin-top: 15px; margin-bottom: 20px; }
+        .card .tab.upd { font-size: 13px; padding: 11px; }
+
         .tab-content { display: none; animation: fadeSlideUp 0.4s ease-out forwards; }
         .tab-content.active { display: block; }
         @keyframes fadeSlideUp { from { opacity: 0; transform: translateY(15px); } to { opacity: 1; transform: translateY(0); } }
-        .step-card { animation: fadeSlideUp 0.4s ease-out forwards; }
 
         .card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 16px; padding: 20px; margin-bottom: 15px; box-shadow: 0 8px 25px rgba(0,0,0,0.1); }
         .info-box { background: linear-gradient(145deg, rgba(124, 240, 0, 0.05), rgba(0, 0, 0, 0)); border: 1px solid rgba(124, 240, 0, 0.2); border-radius: 12px; padding: 15px; font-size: 13px; line-height: 1.5; margin-bottom: 20px; color: #ddd; }
-        
-        .progress-container { display: flex; gap: 6px; margin-bottom: 20px; }
-        .progress-bar { height: 5px; flex: 1; background: var(--border); border-radius: 3px; transition: all 0.4s ease; }
-        .progress-bar.active { background: var(--accent); box-shadow: 0 0 10px rgba(124, 240, 0, 0.5); }
-        
-        .step-title { font-size: 12px; color: var(--text-muted); margin-bottom: 5px; text-transform: uppercase; letter-spacing: 1px; }
+
         h2 { margin: 0 0 20px 0; font-size: 22px; display: flex; align-items: center; gap: 8px; }
         .input-group { margin-bottom: 15px; }
         .input-group label { display: block; font-size: 13px; color: var(--text-muted); margin-bottom: 8px; }
-        input[type="text"], input[type="password"], input[type="number"] { width: 100%; padding: 15px; border-radius: 12px; border: 1px solid var(--border); background: #12151a; color: white; font-size: 15px; outline: none; transition: all 0.3s ease; }
+        input[type="text"], input[type="number"] { width: 100%; padding: 15px; border-radius: 12px; border: 1px solid var(--border); background: #12151a; color: white; font-size: 15px; outline: none; transition: all 0.3s ease; }
         input:focus { border-color: var(--accent); box-shadow: 0 0 10px rgba(124, 240, 0, 0.15); background: #161a20; }
-        
+
         .btn { display: block; text-align: center; background: var(--accent); color: #000; border: none; padding: 16px; border-radius: 12px; font-size: 16px; font-weight: bold; width: 100%; cursor: pointer; transition: all 0.2s; margin-top: 10px; box-shadow: 0 4px 15px rgba(124, 240, 0, 0.2); }
         .btn:active { transform: scale(0.97); box-shadow: 0 0 20px rgba(124, 240, 0, 0.5); }
         .btn:disabled { background: #333; color: #666; cursor: not-allowed; box-shadow: none; }
-        .btn-outline { background: transparent; border: 1px solid var(--border); color: var(--text); box-shadow: none; margin-bottom: 15px; }
-        .btn-outline:active { background: rgba(255,255,255,0.05); }
-        
-        .theme-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
-        .theme-item { border: 1px solid var(--border); padding: 15px 10px; border-radius: 12px; text-align: center; cursor: pointer; font-size: 14px; display: flex; align-items: center; justify-content: center; gap: 8px; transition: all 0.2s; background: #12151a; }
-        .theme-item.active { border-color: var(--accent); background: rgba(124, 240, 0, 0.1); box-shadow: 0 0 15px rgba(124, 240, 0, 0.15); }
-        .dot { width: 14px; height: 14px; border-radius: 50%; }
 
         .toast { position: fixed; top: 20px; left: 50%; transform: translateX(-50%) translateY(-100px); background: #1a3a1a; color: #7cf000; padding: 12px 20px; border-radius: 10px; border: 1px solid #7cf000; z-index: 9999; transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1); font-size: 14px; box-shadow: 0 4px 15px rgba(124, 240, 0, 0.2); text-align: center; width: 90%; max-width: 400px; }
         .toast.error { background: #3a1a1a; color: #ff4444; border-color: #ff4444; box-shadow: 0 4px 15px rgba(255, 68, 68, 0.2); }
         .toast.show { transform: translateX(-50%) translateY(0); }
-
-        #loading-screen { display: none; text-align: center; padding-top: 20px; animation: fadeSlideUp 0.4s; }
-        .circle-progress { width: 150px; height: 150px; border-radius: 50%; background: conic-gradient(var(--accent) 1%, var(--border) 0); display: flex; align-items: center; justify-content: center; margin: 0 auto 20px; position: relative; }
-        .circle-progress::before { content: ''; position: absolute; width: 130px; height: 130px; background: var(--bg); border-radius: 50%; }
-        #percent-text { position: relative; font-size: 32px; font-weight: bold; color: white; z-index: 10; }
-        .step-list { text-align: left; margin-top: 30px; background: var(--card-bg); border-radius: 16px; padding: 15px; border: 1px solid var(--border); }
-        .step-item { display: flex; align-items: center; gap: 15px; padding: 12px 0; border-bottom: 1px solid var(--border); opacity: 0.5; transition: 0.3s; }
-        .step-item:last-child { border: none; }
-        .step-item.active { opacity: 1; }
-        .step-item.done { opacity: 1; color: var(--accent); }
-        .step-num { width: 24px; height: 24px; border-radius: 50%; background: var(--border); display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: bold; }
-        .step-item.active .step-num { background: var(--accent); color: black; }
-        .step-item.done .step-num { background: #1a3a1a; color: var(--accent); border: 1px solid var(--accent); }
-
-        .bottom-nav { position: fixed; bottom: 0; left: 0; right: 0; background: rgba(15, 17, 21, 0.85); backdrop-filter: blur(15px); border-top: 1px solid var(--border); padding: 15px; display: flex; gap: 10px; z-index: 100; }
-        .bottom-nav .btn { margin: 0; padding: 14px; font-size: 15px; }
-        .file-upload-wrapper { position: relative; overflow: hidden; display: inline-block; width: 100%; border: 2px dashed var(--accent); border-radius: 12px; padding: 30px 10px; text-align: center; cursor: pointer; background: rgba(124, 240, 0, 0.02); }
-        .file-upload-wrapper input[type="file"] { position: absolute; left: 0; top: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
     </style>
 </head>
 <body>
@@ -86,20 +58,22 @@
             <div class="card">
                 <h2 id="buyTitle">☃️Купить мод ULTRA AMX☃️</h2>
                 <div class="info-box">После оплаты бот пришлёт мод с вашим названием и бонусами архивом в этот чат.</div>
-<div class="info-box" id="verInfo"></div>
-<div class="tabs">
-    <div class="tab upd active" onclick="selectUpdates(false)">Без обновлений</div>
-    <div class="tab upd" onclick="selectUpdates(true)">С обновлениями</div>
-</div>
-<div class="input-group"><label for="b_name">👾Название проекта👾</label><input type="text" id="b_name" value=""></div>
-<div class="input-group"><label for="b_money">💸Деньги на старте💸</label><input type="number" id="b_money" value="0"></div>
-<div class="input-group"><label for="b_donate">💸Донат на старте💸</label><input type="number" id="b_donate" value="0"></div>
-<div class="input-group"><label for="b_level">🔥Уровень на старте🔥</label><input type="number" id="b_level" value="1"></div>
-<div class="input-group"><label for="b_site">‼️Сайт или группа‼️</label><input type="text" id="b_site" value=""></div>
+                <div class="info-box" id="verInfo"></div>
+
+                <!-- ПОДРАЗДЕЛЫ ОБНОВЛЕНИЙ -->
+                <div class="tabs">
+                    <div class="tab upd active" onclick="selectUpdates(false)">Без обновлений</div>
+                    <div class="tab upd" onclick="selectUpdates(true)">С обновлениями</div>
+                </div>
+
+                <div class="input-group"><label for="b_name">👾Название проекта👾</label><input type="text" id="b_name" value=""></div>
+                <div class="input-group"><label for="b_money">💸Деньги на старте💸</label><input type="number" id="b_money" value="0"></div>
+                <div class="input-group"><label for="b_donate">💸Донат на старте💸</label><input type="number" id="b_donate" value="0"></div>
+                <div class="input-group"><label for="b_level">🔥Уровень на старте🔥</label><input type="number" id="b_level" value="1"></div>
+                <div class="input-group"><label for="b_site">‼️Сайт или группа‼️</label><input type="text" id="b_site" value=""></div>
                 <button id="buyBtn" class="btn" onclick="buyProject()">☃️Купить☃️</button>
             </div>
         </div>
-
     </div>
 
     <script>
@@ -113,18 +87,25 @@
             setTimeout(() => toast.classList.remove('show'), 3000);
         }
 
-        const BUY_FIELDS = ['name', 'money', 'donate', 'level', 'site'];
-        const INFO = {amx: 'Готовый скомпилированный мод (.amx) без исходного кода.', pwn: 'Весь мод с исходным кодом (.pwn), include и компилятором.'};
+        const INFO = {
+            amx: 'Готовый скомпилированный мод (.amx) без исходного кода.',
+            pwn: 'Весь мод с исходным кодом (.pwn), include и компилятором.'
+        };
         let version = 'amx';
         let prices = {};
         let updates = false;
+
         const priceKey = () => version + (updates ? '_upd' : '');
         const buyText = () => prices[priceKey()] ? `Купить за ${prices[priceKey()]} ⭐` : '☃️Купить☃️';
+
         function selectUpdates(value) {
             updates = value;
-            document.querySelectorAll('.upd').forEach((t, i) => t.classList.toggle('active', Boolean(i) === value));
+            document.querySelectorAll('.upd').forEach((t, i) => {
+                t.classList.toggle('active', Boolean(i) === Boolean(value));
+            });
             document.getElementById('buyBtn').innerText = buyText();
         }
+
         function selectVersion(v, tab) {
             version = v;
             document.querySelectorAll('.tab:not(.upd)').forEach(t => t.classList.toggle('active', t === tab));
@@ -132,39 +113,84 @@
             document.getElementById('verInfo').innerText = INFO[v];
             document.getElementById('buyBtn').innerText = buyText();
         }
+
         selectVersion('amx', document.querySelector('.tab'));
-        fetch('/api/shop').then(r => r.json()).then(d => { prices = d; document.getElementById('buyBtn').innerText = buyText(); });
+        selectUpdates(false);
+
+        fetch('/api/shop')
+            .then(r => r.json())
+            .then(d => { prices = d; document.getElementById('buyBtn').innerText = buyText(); })
+            .catch(() => {});
 
         async function buyProject() {
             const btn = document.getElementById('buyBtn');
-            const data = {init_data: tg.initData, version, updates};
-            for (const f of BUY_FIELDS) data[f] = document.getElementById('b_' + f).value.trim();
-            const optional = ['site'];
-            if (BUY_FIELDS.some(f => !optional.includes(f) && !data[f])) return showToast('Заполните все поля, кроме сайта', true);
+            if (!tg.initData) return showToast('Откройте магазин через кнопку в боте', true);
+
+            const name = document.getElementById('b_name').value.trim();
+            const site = document.getElementById('b_site').value.trim();
+            const money = Number(document.getElementById('b_money').value || 0);
+            const donate = Number(document.getElementById('b_donate').value || 0);
+            const level = Number(document.getElementById('b_level').value || 1);
+
+            if (name.length < 2 || name.length > 29) return showToast('Название: от 2 до 29 символов', true);
+            if (site.length > 29) return showToast('Ссылка: не длиннее 29 символов', true);
+
+            const data = { init_data: tg.initData, version, updates, name, site, money, donate, level };
             btn.disabled = true; btn.innerText = 'Создаю счёт...';
             const reset = () => { btn.disabled = false; btn.innerText = buyText(); };
+
             try {
-                const res = await fetch('/api/buy', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)});
+                const res = await fetch('/api/buy', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
                 const out = await res.json();
                 if (!res.ok) throw new Error(typeof out.detail === 'string' ? out.detail : 'Проверьте поля');
                 tg.openInvoice(out.link, status => {
                     reset();
-                    if (status === 'paid') { showToast('Оплачено. Следите за чатом с ботом'); setTimeout(() => tg.close(), 2500); }
+                    if (status === 'paid') {
+                        showToast('Оплачено. Следите за чатом с ботом');
+                        setTimeout(() => tg.close(), 2500);
+                    }
                 });
-            } catch (e) { reset(); showToast(e.message, true); }
+            } catch (e) {
+                reset();
+                showToast(e.message, true);
+            }
         }
 
-        // === СНЕГ ===
-        const canvas = document.getElementById('snow-canvas'); const ctx = canvas.getContext('2d');
-        let width = window.innerWidth, height = window.innerHeight; canvas.width = width; canvas.height = height;
+        // Снег
+        const canvas = document.getElementById('snow-canvas');
+        const ctx = canvas.getContext('2d');
+        let width = window.innerWidth, height = window.innerHeight;
+        canvas.width = width; canvas.height = height;
         const snowflakes = [];
         class Snowflake {
-            constructor() { this.x = Math.random() * width; this.y = Math.random() * height; this.radius = Math.random() * 2 + 1; this.speed = Math.random() * 1 + 0.5; this.swing = Math.random() * 2 - 1; this.opacity = Math.random() * 0.5 + 0.3; }
-            update() { this.y += this.speed; this.x += Math.sin(this.y / 30) * this.swing; if (this.y > height) { this.y = -10; this.x = Math.random() * width; } }
-            draw() { ctx.beginPath(); ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2); ctx.fillStyle = `rgba(255, 255, 255, ${this.opacity})`; ctx.fill(); ctx.closePath(); }
+            constructor() {
+                this.x = Math.random() * width; this.y = Math.random() * height;
+                this.radius = Math.random() * 2 + 1; this.speed = Math.random() * 1 + 0.5;
+                this.swing = Math.random() * 2 - 1; this.opacity = Math.random() * 0.5 + 0.3;
+            }
+            update() {
+                this.y += this.speed;
+                this.x += Math.sin(this.y / 30) * this.swing;
+                if (this.y > height) { this.y = -10; this.x = Math.random() * width; }
+            }
+            draw() {
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(255, 255, 255, ${this.opacity})`;
+                ctx.fill();
+                ctx.closePath();
+            }
         }
         for (let i = 0; i < 60; i++) snowflakes.push(new Snowflake());
-        function animateSnow() { ctx.clearRect(0, 0, width, height); snowflakes.forEach(f => { f.update(); f.draw(); }); requestAnimationFrame(animateSnow); }
+        function animateSnow() {
+            ctx.clearRect(0, 0, width, height);
+            snowflakes.forEach(f => { f.update(); f.draw(); });
+            requestAnimationFrame(animateSnow);
+        }
         animateSnow();
     </script>
 </body>
